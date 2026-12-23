@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#09090b" />
+    <title>Offline · Dream Galaxy EST</title>
+    <style>
+      html, body { height: 100%; margin: 0; background: #09090b; color: #fafafa; font-family: system-ui, sans-serif; }
+      main { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; padding: 24px; text-align: center; }
+      img { width: 96px; height: 96px; border-radius: 50%; }
+      p { margin: 0; max-width: 28rem; color: #d4d4d8; line-height: 1.6; }
+      button { min-height: 44px; padding: 0 24px; border: 0; border-radius: 999px; background: #8b5cf6; color: #fff; font-weight: 700; font-size: 15px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <img src="/pwa-icon/192" alt="Dream Galaxy EST" width="96" height="96" />
+      <h1>You are offline</h1>
+      <p>Dream Galaxy EST needs a connection for live matches and streams. Reconnect and try again.</p>
+      <button type="button" onclick="location.reload()">Try again</button>
+    </main>
+  </body>
+</html>
