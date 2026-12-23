@@ -1,61 +1,63 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
-import { notFound } from 'next/navigation'
-import { ChevronLeft } from 'lucide-react'
+import { redirect } from 'next/navigation'
+import { desc } from 'drizzle-orm'
+import { DeleteUserDialog } from '@/components/admin/delete-user-dialog'
+import { GrantCloutbucksForm } from '@/components/admin/grant-cloutbucks-form'
+import { GrantHistory } from '@/components/admin/grant-history'
+import { listGrantHistory } from '@/lib/fintech/admin-grant'
 import { EmptyState, PageHeader, Panel } from '@/components/panel'
-import { LoungeCard } from '@/components/lounge-card'
-import { LoungeCreateForm } from '@/components/lounge-create-form'
-import { buttonVariants } from '@/components/ui/button'
-import { getCategory } from '@/lib/game-catalog'
-import { listLounges } from '@/lib/lounges'
-import { getSessionUser } from '@/lib/session'
-import { cn } from '@/lib/utils'
+import { db } from '@/lib/db'
+import { user as userTable } from '@/lib/db/schema'
+import { isAdmin, isAdminEmail, getSessionUser } from '@/lib/session'
 
+export const metadata: Metadata = { title: 'Users' }
 export const dynamic = 'force-dynamic'
 
-export async function generateMetadata({ params }: { params: Promise<{ category: string }> }): Promise<Metadata> {
-  const category = getCategory((await params).category)
-  return { title: category ? `${category.label} lounges` : 'Lounges' }
-}
-
-export default async function CategoryPage({ params }: { params: Promise<{ category: string }> }) {
-  const category = getCategory((await params).category)
-  if (!category) notFound()
-
-  const [lounges, user] = await Promise.all([listLounges(category.id), getSessionUser().catch(() => null)])
-  const players = lounges.reduce((sum, l) => sum + l.playerCount, 0)
+export default async function AdminUsersPage() {
+  const me = await getSessionUser()
+  if (!me) redirect('/admin/sign-in?next=/admin/users')
+  if (!isAdmin(me)) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <EmptyState title="Admin access required" description="Only admins listed in ADMIN_EMAILS can manage users." />
+      </div>
+    )
+  }
+  const [users, grants] = await Promise.all([
+    db.select().from(userTable).orderBy(desc(userTable.createdAt)).limit(200),
+    listGrantHistory(me),
+  ])
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col gap-6">
-      <Link href="/lounges" className="flex w-fit items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ChevronLeft className="size-4" aria-hidden="true" />
-        All categories
-      </Link>
-      <PageHeader eyebrow="Lounges" title={category.label} description={category.blurb} />
-      <p className="-mt-4 text-sm text-muted-foreground tabular-nums">
-        {players} active {players === 1 ? 'player' : 'players'} across {lounges.length} {lounges.length === 1 ? 'lounge' : 'lounges'}
-      </p>
-      <Panel title="Open lounges">
-        {lounges.length === 0 ? (
-          <EmptyState title="No lounges here yet" description="Be the first to host one for this category." />
-        ) : (
-          <ul className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {lounges.map((lounge) => (
-              <li key={lounge.id}>
-                <LoungeCard lounge={lounge} />
-              </li>
-            ))}
-          </ul>
-        )}
+    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+      <PageHeader eyebrow="Admin" title="Users" description="Deleting a user removes their login and anonymizes their profile. Financial and audit records are kept." />
+      <Panel title="Give CloutBucks" description="Credits the account's wallet right away, yourself included. Every grant is recorded in the ledger and audit log.">
+        <GrantCloutbucksForm emails={users.map((u) => u.email)} />
       </Panel>
-      <Panel title="Host a lounge" description="Tag the exact game, edition and formats players can expect.">
-        {user ? (
-          <LoungeCreateForm category={category.id} />
-        ) : (
-          <Link href={`/sign-in?next=/lounges/${category.id}`} className={cn(buttonVariants({ size: 'lg' }), 'w-fit px-5')}>
-            Sign in to host a lounge
-          </Link>
-        )}
+      <Panel title="Grant history" description="The 50 most recent CloutBucks grants, newest first.">
+        <GrantHistory rows={grants} />
+      </Panel>
+      <Panel title={`${users.length} accounts`} description="Includes QA and test accounts. Your own account cannot be deleted here.">
+        <ul className="flex flex-col divide-y divide-border">
+          {users.map((u) => {
+            const self = u.id === me.id
+            const protectedAdmin = isAdminEmail(u.email)
+            return (
+              <li key={u.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate font-semibold">
+                    {u.name}
+                    {self ? <span className="ml-2 text-xs font-normal text-muted-foreground">(you)</span> : null}
+                  </span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {u.email} · joined {u.createdAt.toLocaleDateString('en-US')}
+                  </span>
+                </span>
+                <DeleteUserDialog userId={u.id} name={u.name} email={u.email} disabled={self || protectedAdmin} />
+              </li>
+            )
+          })}
+        </ul>
       </Panel>
     </div>
   )

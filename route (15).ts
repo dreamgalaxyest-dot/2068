@@ -1,32 +1,39 @@
-import { eraseAccount, findDeletionBlockers, verifyCurrentPassword } from '@/lib/account-deletion'
-import { logAudit } from '@/lib/audit'
-import { isAdmin, HttpError, errorResponse, requireUser } from '@/lib/session'
+import { getSquad, inviteToSquad, respondToSquadInvite } from '@/lib/arena/squads'
+import { FintechError } from '@/lib/fintech/errors'
+import { readJson, requireArenaUser, respond } from '@/lib/fintech/http'
 
 export const dynamic = 'force-dynamic'
 
-/** Lets the settings screen show blockers before the user types anything. */
-export async function GET() {
-  try {
-    const user = await requireUser()
-    return Response.json({ blockers: await findDeletionBlockers(user.id) }, { headers: { 'Cache-Control': 'no-store' } })
-  } catch (error) {
-    return errorResponse(error)
-  }
+type Ctx = { params: Promise<{ squadId: string }> }
+
+export async function GET(_request: Request, { params }: Ctx) {
+  return respond(async () => {
+    const user = await requireArenaUser()
+    const squad = await getSquad((await params).squadId, user.id)
+    if (!squad) throw new FintechError(404, 'Squad not found.', 'squad_not_found')
+    return squad
+  })
 }
 
-export async function DELETE(request: Request) {
-  try {
-    const user = await requireUser()
-    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
-    if (!body || body.confirmation !== 'DELETE') throw new HttpError(400, 'Type DELETE to confirm.')
-    if (isAdmin(user)) throw new HttpError(400, 'Admin accounts cannot be self-deleted. Remove the email from ADMIN_EMAILS first.')
-    await verifyCurrentPassword(body.password)
-    const blockers = await findDeletionBlockers(user.id)
-    if (blockers.length) return Response.json({ error: 'Resolve these before deleting your account.', blockers }, { status: 409 })
-    await logAudit(user, 'account.self_delete', { userId: user.id })
-    await eraseAccount(user.id)
-    return Response.json({ ok: true, redirect: '/sign-in' })
-  } catch (error) {
-    return errorResponse(error)
-  }
+/** Leader invites a member: `{ action: "invite", username, platform, gamertag }`. */
+export async function POST(request: Request, { params }: Ctx) {
+  return respond(async () => {
+    const user = await requireArenaUser()
+    const body = await readJson(request)
+    return inviteToSquad(user, (await params).squadId, {
+      username: body.username,
+      platform: body.platform,
+      gamertag: body.gamertag,
+    })
+  })
+}
+
+/** Invited member answers: `{ approve: true | false }`. A squad activates once everyone approves. */
+export async function PATCH(request: Request, { params }: Ctx) {
+  return respond(async () => {
+    const user = await requireArenaUser()
+    const body = await readJson(request)
+    if (typeof body.approve !== 'boolean') throw new FintechError(400, 'Send approve as true or false.', 'invalid_input')
+    return respondToSquadInvite(user, (await params).squadId, body.approve)
+  })
 }

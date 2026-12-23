@@ -1,32 +1,23 @@
-import { getMembership } from '@/lib/access'
-import { respond } from '@/lib/fintech/http'
-import { getDailyQuota, secondsUntilReset } from '@/lib/quota'
-import { getSessionUser, HttpError } from '@/lib/session'
-import { officialTierName, tierRankOf } from '@/lib/tiers'
+import { createMatch, openMatchesForGenre } from '@/lib/arena/matches'
+import { FintechError } from '@/lib/fintech/errors'
+import { readJson, requireCompetitiveUser, respond } from '@/lib/fintech/http'
+import { ARENA_GENRES } from '@/lib/fintech/policy'
 
 export const dynamic = 'force-dynamic'
 
-/** Today's mandatory backing quota and the viewer's membership status. Fan Mode users have no quota. */
-export async function GET() {
+export async function POST(request: Request) {
   return respond(async () => {
-    const user = await getSessionUser()
-    if (!user) throw new HttpError(401, 'Sign in required.')
-    const [membership, quota] = await Promise.all([getMembership(user), getDailyQuota(user.id)])
-    const quotaApplies = membership.membershipStatus === 'ACTIVE_MEMBER' || membership.membershipStatus === 'FREE_TRIAL'
-    return {
-      membershipStatus: membership.membershipStatus,
-      freeTrialExpired: membership.freeTrialExpired,
-      quotaApplies,
-      tier: officialTierName(quota.tier),
-      tierRank: tierRankOf(quota.tier),
-      uniquePlayersBackedToday: quota.uniquePlayersBackedToday,
-      totalDollarsBackedToday: quota.totalDollarsBackedToday,
-      higherTierBacksToday: quota.higherTierBacksToday,
-      volumeComplete: quota.volumeComplete,
-      higherTierRequired: quota.higherTierRequired,
-      higherTierComplete: quota.higherTierComplete,
-      isDailyQuotaComplete: !quotaApplies || quota.isDailyQuotaComplete,
-      resetsInSeconds: secondsUntilReset(),
-    }
+    const user = await requireCompetitiveUser()
+    const body = await readJson(request)
+    return createMatch(user, { ...body, mode: body.mode, genre: body.genre, platform: body.platform }, { admin: user.admin })
+  }, { status: 201 })
+}
+
+export async function GET(request: Request) {
+  return respond(async () => {
+    const genre = new URL(request.url).searchParams.get('genre')
+    const found = ARENA_GENRES.find((g) => g === genre)
+    if (!found) throw new FintechError(400, 'Pass a valid genre.', 'invalid_input')
+    return openMatchesForGenre(found)
   })
 }

@@ -1,61 +1,82 @@
 import type { Metadata } from 'next'
-import { headers } from 'next/headers'
-import { notFound, redirect } from 'next/navigation'
-import { assertMember, threadIdFromRoom } from '@/lib/social/orbit'
-import { PageHeader } from '@/components/panel'
-import { LiveRoom } from '@/components/live/live-room'
-import { getMatch } from '@/lib/bracket'
-import { getEvent } from '@/lib/events'
-import { getLiveUser } from '@/lib/live/session-user'
-import { MATCH_ID_PATTERN } from '@/lib/live/types'
+import { redirect } from 'next/navigation'
+import { PayoutCreateForm, PayoutReviewButton, RunPayoutsButton } from '@/components/admin-controls'
+import { EmptyState, PageHeader, Panel } from '@/components/panel'
+import { isPayPalConfigured, listPayouts } from '@/lib/payouts'
+import { hasStaffRole } from '@/lib/roles'
+import { getSessionUser } from '@/lib/session'
 
-type Props = {
-  params: Promise<{ streamId: string }>
-}
+export const metadata: Metadata = { title: 'Payouts' }
+export const dynamic = 'force-dynamic'
 
-async function describeMatch(matchId: string) {
-  const match = await getMatch(matchId).catch(() => null)
-  const title =
-    match?.playerAName && match.playerBName ? `${match.playerAName} vs ${match.playerBName}` : `Match ${matchId.toUpperCase()}`
-  const event = match ? await getEvent(match.tournamentId).catch(() => null) : null
-  const eyebrow = [event?.name, match?.label].filter(Boolean).join(' · ') || 'Live match'
-  return { title, eyebrow }
-}
+const money = (cents: number) => `$${(cents / 100).toFixed(2)}`
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const { streamId } = await params
-  if (!MATCH_ID_PATTERN.test(streamId)) return { title: 'Live' }
-  return { title: `${(await describeMatch(streamId)).title} · Live` }
-}
-
-export default async function LivePage({ params }: Props) {
-  const { streamId } = await params
-
-  if (!MATCH_ID_PATTERN.test(streamId)) notFound()
-  const user = await getLiveUser(await headers())
-  const orbitThreadId = threadIdFromRoom(streamId)
-  if (orbitThreadId) {
-    if (!user) redirect(`/sign-in?next=/live/${streamId}`)
-    const member = await assertMember(orbitThreadId, user.id).then(() => true).catch(() => false)
-    if (!member) notFound()
+export default async function AdminPayoutsPage() {
+  const user = await getSessionUser()
+  if (!user) redirect('/admin/sign-in?next=/admin/payouts')
+  if (!(await hasStaffRole(user, 'super'))) {
+    return (
+      <div className="mx-auto max-w-2xl">
+        <EmptyState title="Super admin access required" description="Only super admins can manage payouts." />
+      </div>
+    )
   }
-  const { title, eyebrow } = orbitThreadId
-    ? { title: 'Orbit Live', eyebrow: 'Private · friends only' }
-    : await describeMatch(streamId)
+  const payouts = await listPayouts().catch(() => [])
+  const paypal = isPayPalConfigured()
 
   return (
-    <div className="mx-auto flex max-w-7xl flex-col">
+    <div className="mx-auto flex max-w-4xl flex-col gap-6">
       <PageHeader
-        eyebrow={eyebrow}
-        title={title}
-        description="Competitors broadcast their screen and webcam peer-to-peer; spectators watch both feeds in real time."
+        eyebrow="Admin"
+        title="Payouts"
+        description="Approved payouts are sent every Friday. Players without a linked PayPal account or verified identity are held."
       />
-      <LiveRoom
-        key={streamId}
-        matchId={streamId}
-        defaultName={user?.name.slice(0, 32) ?? 'Spectator'}
-        signedIn={Boolean(user)}
-      />
+      <Panel title="Queue a payout">
+        <PayoutCreateForm />
+      </Panel>
+      <Panel
+        title="Payout queue"
+        description={paypal ? 'PayPal is connected.' : 'PayPal credentials are not set, so approved payouts will wait.'}
+      >
+        <div className="flex flex-col gap-4">
+          {payouts.length ? (
+            <ul className="flex flex-col divide-y divide-border">
+              {payouts.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                  <span className="flex flex-col">
+                    <span className="font-semibold">
+                      {p.userTag} · {money(p.amountCents)}
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      <span className="capitalize">{p.status}</span>
+                      {p.note ? ` · ${p.note}` : ''}
+                      {p.error ? ` · ${p.error}` : ''}
+                    </span>
+                  </span>
+                  <span className="flex flex-wrap gap-2">
+                    {p.status === 'pending' ? (
+                      <>
+                        <PayoutReviewButton id={p.id} to="approved" label="Approve" />
+                        <PayoutReviewButton id={p.id} to="failed" label="Reject" />
+                      </>
+                    ) : null}
+                    {p.status === 'approved' ? <PayoutReviewButton id={p.id} to="failed" label="Cancel" /> : null}
+                    {p.status === 'processing' ? (
+                      <>
+                        <PayoutReviewButton id={p.id} to="sent" label="Mark sent" />
+                        <PayoutReviewButton id={p.id} to="approved" label="Re-queue" />
+                      </>
+                    ) : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">No payouts queued.</p>
+          )}
+          <RunPayoutsButton />
+        </div>
+      </Panel>
     </div>
   )
 }

@@ -1,26 +1,22 @@
-import { isStoreConfigured } from '@/lib/db/doc-store'
-import { subscribeNotifications } from '@/lib/notifications'
-import { errorResponse, requireUser } from '@/lib/session'
-import { sseResponse } from '@/lib/sse'
+import { isEmailConfigured } from '@/lib/email'
+import { getStaffRoles } from '@/lib/roles'
+import { errorResponse, getSessionUser, isAdminEmail } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
-export const maxDuration = 300
 
-/** Server-Sent Events feed backed by Neon `onSnapshot`: pushes the user's notifications the moment they change. */
-export async function GET(request: Request) {
+/** Tells the admin sign-in form why a signed-in account can or cannot open the control room. */
+export async function GET() {
   try {
-    const user = await requireUser()
-    if (!isStoreConfigured()) return Response.json({ error: 'The database is not configured yet.' }, { status: 503 })
-    return sseResponse(request, (send) =>
-      subscribeNotifications(
-        user.id,
-        (feed) => send('snapshot', feed),
-        (error) => {
-          console.error('[notifications] snapshot listener failed', error)
-          send('error', { message: 'Live notifications are unavailable.' })
-        },
-      ),
-    )
+    const user = await getSessionUser()
+    if (!user) return Response.json({ signedIn: false })
+    const roles = await getStaffRoles(user)
+    return Response.json({
+      signedIn: true,
+      roles,
+      emailVerified: user.emailVerified,
+      listedAdmin: isAdminEmail(user.email),
+      emailConfigured: isEmailConfigured(),
+    })
   } catch (error) {
     return errorResponse(error)
   }

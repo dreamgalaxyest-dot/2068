@@ -1,13 +1,17 @@
-import { getPolicyStatus } from '@/lib/user-settings'
-import { errorResponse, requireUser } from '@/lib/session'
+import { backMatch } from '@/lib/fintech/backing'
+import { readJson, requireArenaUser, respond } from '@/lib/fintech/http'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET() {
-  try {
-    const user = await requireUser()
-    return Response.json(await getPolicyStatus(user.id), { headers: { 'Cache-Control': 'no-store' } })
-  } catch (error) {
-    return errorResponse(error)
-  }
+export async function POST(request: Request) {
+  return respond(async () => {
+    const user = await requireArenaUser()
+    const body = await readJson(request)
+    return backMatch(user, {
+      matchId: typeof body.matchId === 'string' ? body.matchId : '',
+      amount: body.amount,
+      backedUserId: typeof body.backedUserId === 'string' ? body.backedUserId : undefined,
+      idempotencyKey: typeof body.idempotencyKey === 'string' ? body.idempotencyKey : undefined,
+    })
+  })
 }

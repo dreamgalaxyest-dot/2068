@@ -1,29 +1,28 @@
-import { FintechError } from '@/lib/fintech/errors'
-import { readJson, requireArenaUser, respond } from '@/lib/fintech/http'
-import { getThreadMessages, postMessage, setOrbitLive } from '@/lib/social/orbit'
+export const dynamic = 'force-static'
 
-export const dynamic = 'force-dynamic'
+/**
+ * Google Digital Asset Links for a future Trusted Web Activity wrapper. Set ANDROID_PACKAGE_NAME and
+ * ANDROID_SHA256_CERT_FINGERPRINTS (comma-separated) once the signed Android package exists; until then the
+ * file is valid JSON with no statements, so verification simply does not match anything.
+ */
+export function GET() {
+  const packageName = process.env.ANDROID_PACKAGE_NAME?.trim()
+  const fingerprints = (process.env.ANDROID_SHA256_CERT_FINGERPRINTS ?? '')
+    .split(',')
+    .map((f) => f.trim())
+    .filter(Boolean)
 
-type Ctx = { params: Promise<{ threadId: string }> }
+  const statements =
+    packageName && fingerprints.length > 0
+      ? [
+          {
+            relation: ['delegate_permission/common.handle_all_urls'],
+            target: { namespace: 'android_app', package_name: packageName, sha256_cert_fingerprints: fingerprints },
+          },
+        ]
+      : []
 
-export async function GET(request: Request, { params }: Ctx) {
-  return respond(async () => {
-    const user = await requireArenaUser()
-    const after = Number(new URL(request.url).searchParams.get('after') ?? 0)
-    return getThreadMessages((await params).threadId, user.id, Number.isFinite(after) && after > 0 ? after : 0)
-  })
-}
-
-export async function POST(request: Request, { params }: Ctx) {
-  return respond(async () => {
-    const user = await requireArenaUser()
-    const { threadId } = await params
-    const body = await readJson(request)
-    if (body.action === 'live-start') await setOrbitLive(threadId, user.id, true)
-    else if (body.action === 'live-end') await setOrbitLive(threadId, user.id, false)
-    else if (body.action === 'invite') await postMessage(threadId, user.id, 'sent a match invite. Open Matchmaking to join.', 'invite')
-    else if (typeof body.body === 'string') await postMessage(threadId, user.id, body.body)
-    else throw new FintechError(400, 'Nothing to send.', 'invalid_input')
-    return { ok: true }
+  return new Response(JSON.stringify(statements, null, 2), {
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600' },
   })
 }

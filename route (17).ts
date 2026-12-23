@@ -1,22 +1,28 @@
-import { getIdentityStatus, verifyIdentity } from '@/lib/identity'
-import { errorResponse, requireUser } from '@/lib/session'
+import { getAccountLock } from '@/lib/account-lock'
+import { listLoansOwed, listOffersAwaiting } from '@/lib/extra-backing'
+import { errorResponse, getSessionUser } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 
+/** Everything the signed-in player must act on: offers to answer, repayments due, and any account lock. */
 export async function GET() {
   try {
-    const user = await requireUser()
-    return Response.json(await getIdentityStatus(user.id), { headers: { 'Cache-Control': 'no-store' } })
-  } catch (error) {
-    return errorResponse(error)
-  }
-}
-
-export async function POST(request: Request) {
-  try {
-    const user = await requireUser()
-    const body = (await request.json().catch(() => ({}))) as { ssn?: unknown }
-    return Response.json(await verifyIdentity(user.id, body.ssn), { headers: { 'Cache-Control': 'no-store' } })
+    const user = await getSessionUser()
+    if (!user) return Response.json({ pending: [], loans: [], locked: false, overdueCents: 0 }, { headers: { 'Cache-Control': 'no-store' } })
+    const [pending, loans, lock] = await Promise.all([
+      listOffersAwaiting(user.id),
+      listLoansOwed(user.id),
+      getAccountLock(user.id).catch(() => ({ locked: false, overdueCents: 0, overdueCount: 0 })),
+    ])
+    return Response.json(
+      {
+        pending,
+        loans: loans.filter((l) => l.status !== 'paid'),
+        locked: lock.locked,
+        overdueCents: lock.overdueCents,
+      },
+      { headers: { 'Cache-Control': 'no-store' } },
+    )
   } catch (error) {
     return errorResponse(error)
   }
