@@ -1,0 +1,429 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+@import 'shadcn/tailwind.css';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-chakra), ui-sans-serif, system-ui, sans-serif;
+  --color-gold: var(--gold);
+  --color-gold-foreground: var(--gold-foreground);
+  --color-success: var(--success);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/* Dream Galaxy is a dark-first product: both :root and .dark use the galaxy palette. */
+:root,
+.dark {
+  color-scheme: dark;
+  --background: oklch(0.1 0.03 285);
+  --glow-primary: oklch(0.62 0.22 295 / 16%);
+  --glow-accent: oklch(0.8 0.13 200 / 9%);
+  --foreground: oklch(0.96 0.01 275);
+  --card: oklch(0.17 0.03 275);
+  --card-foreground: oklch(0.96 0.01 275);
+  --popover: oklch(0.18 0.03 275);
+  --popover-foreground: oklch(0.96 0.01 275);
+  --primary: oklch(0.62 0.22 295);
+  --primary-foreground: oklch(0.98 0.01 295);
+  --secondary: oklch(0.22 0.035 275);
+  --secondary-foreground: oklch(0.94 0.01 275);
+  --muted: oklch(0.21 0.03 275);
+  --muted-foreground: oklch(0.7 0.03 275);
+  --accent: oklch(0.8 0.13 200);
+  --accent-foreground: oklch(0.16 0.03 240);
+  --gold: oklch(0.82 0.15 80);
+  --gold-foreground: oklch(0.2 0.04 70);
+  --success: oklch(0.75 0.17 155);
+  --destructive: oklch(0.66 0.21 22);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 13%);
+  --ring: oklch(0.62 0.22 295);
+  --chart-1: oklch(0.62 0.22 295);
+  --chart-2: oklch(0.8 0.13 200);
+  --chart-3: oklch(0.82 0.15 80);
+  --chart-4: oklch(0.75 0.17 155);
+  --chart-5: oklch(0.66 0.21 22);
+  --radius: 0.75rem;
+  --sidebar: oklch(0.15 0.028 275);
+  --sidebar-foreground: oklch(0.92 0.01 275);
+  --sidebar-primary: oklch(0.62 0.22 295);
+  --sidebar-primary-foreground: oklch(0.98 0.01 295);
+  --sidebar-accent: oklch(0.22 0.04 280);
+  --sidebar-accent-foreground: oklch(0.98 0.01 275);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.62 0.22 295);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground font-sans;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display;
+  }
+}
+
+/* Galaxy backdrop is drawn on a canvas; the vignette darkens the edges so the content column stays readable. */
+@layer components {
+  .space-vignette {
+    background:
+      linear-gradient(to bottom, oklch(0.1 0.03 285 / 35%), transparent 30%),
+      radial-gradient(ellipse 120% 90% at 55% 45%, transparent 50%, var(--background) 100%);
+  }
+
+  /* Live room stage: the backdrop glow pulled in behind the feeds, brighter once a feed is live. */
+  .stage-glow {
+    background:
+      radial-gradient(40rem 24rem at 30% 20%, var(--glow-primary), transparent 70%),
+      radial-gradient(32rem 22rem at 80% 85%, var(--glow-accent), transparent 70%);
+    opacity: 0.7;
+    transition: opacity 600ms ease;
+    mask-image: radial-gradient(closest-side, #000 55%, transparent);
+  }
+
+  .stage-glow[data-live='true'] {
+    opacity: 1;
+    background:
+      radial-gradient(44rem 26rem at 30% 20%, var(--glow-primary), transparent 70%),
+      radial-gradient(36rem 24rem at 80% 85%, var(--glow-accent), transparent 70%),
+      radial-gradient(24rem 14rem at 50% 45%, var(--glow-primary), transparent 75%);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stage-glow {
+      transition: none;
+    }
+  }
+
+  /* Brand logo: echoes the badge's own blue-violet halo so it reads as lit, not pasted on. */
+  .brand-mark {
+    box-shadow:
+      0 0 0 1px color-mix(in oklch, var(--primary) 55%, transparent),
+      0 0 18px 2px var(--glow-primary),
+      0 0 42px 6px var(--glow-primary);
+  }
+
+  .hero-mark {
+    box-shadow:
+      0 0 0 2px color-mix(in oklch, var(--primary) 70%, transparent),
+      0 0 40px 6px var(--glow-primary),
+      0 0 120px 30px var(--glow-primary);
+    animation: hero-mark-pulse 6s ease-in-out infinite;
+  }
+
+  @keyframes hero-mark-pulse {
+    50% {
+      box-shadow:
+        0 0 0 2px color-mix(in oklch, var(--primary) 85%, transparent),
+        0 0 56px 10px var(--glow-primary),
+        0 0 160px 44px var(--glow-primary);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .hero-mark {
+      animation: none;
+    }
+  }
+}
+
+/* DG Cosmic Arena: glass header, pulsing logo, chrome-gold wordmark, glass cards and neon actions. */
+@layer components {
+  .cosmic-header {
+    position: relative;
+    background: color-mix(in srgb, #070812 88%, transparent);
+    backdrop-filter: blur(18px) saturate(140%);
+    box-shadow: 0 10px 40px -18px color-mix(in oklch, var(--primary) 60%, transparent);
+  }
+
+  .cosmic-header::after {
+    content: '';
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, var(--primary) 20%, var(--accent) 50%, var(--primary) 80%, transparent);
+    opacity: 0.75;
+    pointer-events: none;
+  }
+
+  .logo-pulse {
+    animation: logo-pulse 3.2s ease-in-out infinite;
+  }
+
+  @keyframes logo-pulse {
+    0%,
+    100% {
+      box-shadow:
+        0 0 0 1px color-mix(in oklch, var(--primary) 60%, transparent),
+        0 0 10px 1px color-mix(in oklch, var(--primary) 45%, transparent),
+        0 0 24px 2px color-mix(in oklch, var(--accent) 22%, transparent);
+    }
+    50% {
+      box-shadow:
+        0 0 0 1px color-mix(in oklch, var(--accent) 70%, transparent),
+        0 0 18px 4px color-mix(in oklch, var(--primary) 70%, transparent),
+        0 0 40px 8px color-mix(in oklch, var(--accent) 38%, transparent);
+    }
+  }
+
+  .chrome-gold {
+    background-image: linear-gradient(180deg, #fff6d6 0%, #f2c14e 38%, #9a6b12 52%, #f7d77a 70%, #fff3c4 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter: drop-shadow(0 1px 0 rgb(0 0 0 / 0.6));
+  }
+
+  .glass-card {
+    background: linear-gradient(160deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.02));
+    border: 1px solid rgb(255 255 255 / 0.1);
+    backdrop-filter: blur(14px);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06);
+    transition:
+      border-color 200ms ease,
+      box-shadow 200ms ease,
+      transform 200ms ease;
+  }
+
+  .parallax {
+    transform: translate3d(
+      calc(var(--px, 0) * var(--depth-x, 0) * 1px),
+      calc(var(--py, 0) * var(--depth-y, 0) * 1px - var(--sy, 0) * var(--scroll, 0) * 1px),
+      0
+    );
+    transition: transform 700ms cubic-bezier(0.2, 0.7, 0.2, 1);
+    will-change: transform;
+  }
+
+  .planet-drift {
+    animation: planet-drift var(--drift, 24s) ease-in-out infinite alternate;
+  }
+
+  @keyframes planet-drift {
+    from {
+      transform: translate3d(0, 0, 0) rotate(0deg);
+    }
+    to {
+      transform: translate3d(0, -16px, 0) rotate(1.4deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .parallax {
+      transform: none;
+      transition: none;
+    }
+    .planet-drift {
+      animation: none;
+    }
+  }
+
+  .glass-spot {
+    position: relative;
+    isolation: isolate;
+  }
+
+  .glass-spot::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 250ms ease;
+    background: radial-gradient(
+      420px circle at var(--mx, 50%) var(--my, 50%),
+      color-mix(in oklch, var(--accent) 24%, transparent),
+      transparent 60%
+    );
+  }
+
+  .glass-spot:hover::before {
+    opacity: 1;
+  }
+
+  a.glass-card:hover,
+  .glass-card-hover:hover {
+    border-color: color-mix(in oklch, var(--primary) 65%, transparent);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.08),
+      0 0 32px -6px color-mix(in oklch, var(--primary) 55%, transparent);
+  }
+
+  .neon-btn {
+    --neon: var(--primary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.75rem;
+    padding: 0 1.25rem;
+    border-radius: 0.75rem;
+    border: 1px solid color-mix(in oklch, var(--neon) 80%, white 10%);
+    background: color-mix(in oklch, var(--neon) 18%, #070812);
+    color: oklch(0.98 0.01 275);
+    font-family: var(--font-display);
+    font-size: 0.875rem;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    box-shadow:
+      0 0 18px -2px color-mix(in oklch, var(--neon) 60%, transparent),
+      inset 0 0 14px -6px color-mix(in oklch, var(--neon) 80%, transparent);
+    transition:
+      box-shadow 200ms ease,
+      background-color 200ms ease,
+      transform 120ms ease;
+  }
+
+  .neon-btn:hover {
+    background: color-mix(in oklch, var(--neon) 32%, #070812);
+    box-shadow:
+      0 0 28px 0 color-mix(in oklch, var(--neon) 75%, transparent),
+      inset 0 0 18px -4px color-mix(in oklch, var(--neon) 90%, transparent);
+  }
+
+  .neon-btn:active {
+    transform: translateY(1px);
+  }
+
+  .neon-btn:focus-visible {
+    outline: 2px solid var(--neon);
+    outline-offset: 3px;
+  }
+
+  .neon-btn[data-tone='cyan'] {
+    --neon: var(--accent);
+  }
+
+  .neon-btn[data-tone='green'] {
+    --neon: var(--success);
+  }
+
+  .radar-sweep {
+    background: conic-gradient(from 0deg, color-mix(in oklch, var(--success) 45%, transparent), transparent 28%);
+    animation: radar-sweep 4s linear infinite;
+  }
+
+  @keyframes radar-sweep {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .logo-pulse,
+    .radar-sweep {
+      animation: none;
+    }
+  }
+}
+
+/* Animated cosmic avatars (profile presets) */
+.avatar {
+  background-size: 220% 220%;
+  animation: avatar-drift 9s ease-in-out infinite;
+  border-radius: 1rem;
+}
+.avatar-nova { background-image: radial-gradient(circle at 30% 30%, oklch(0.92 0.12 95), oklch(0.65 0.22 40) 45%, oklch(0.25 0.1 300)); }
+.avatar-pulsar { background-image: conic-gradient(from 0deg at 50% 50%, oklch(0.7 0.2 250), oklch(0.3 0.12 280), oklch(0.8 0.15 200), oklch(0.7 0.2 250)); }
+.avatar-quasar { background-image: linear-gradient(135deg, oklch(0.25 0.1 290), oklch(0.6 0.25 320), oklch(0.85 0.12 80)); }
+.avatar-comet { background-image: linear-gradient(160deg, oklch(0.2 0.05 260), oklch(0.55 0.15 220) 55%, oklch(0.95 0.03 200)); }
+.avatar-nebula { background-image: radial-gradient(circle at 70% 25%, oklch(0.7 0.22 340), transparent 55%), radial-gradient(circle at 20% 80%, oklch(0.6 0.2 260), oklch(0.2 0.08 290)); }
+.avatar-aurora { background-image: linear-gradient(200deg, oklch(0.2 0.06 270), oklch(0.7 0.18 160) 50%, oklch(0.6 0.2 280)); }
+@keyframes avatar-drift {
+  50% { background-position: 100% 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .avatar { animation: none; }
+}
+
+/* Partner brand lockups: emblem cropped from the logo art, set in drifting star dust */
+.brand-emblem {
+  background-repeat: no-repeat;
+  background-size: 280% auto;
+  background-position: 50% 35%;
+  box-shadow: 0 0 24px color-mix(in oklab, var(--primary) 45%, transparent);
+}
+.star-dust::before,
+.star-dust::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-repeat: repeat;
+}
+.star-dust::before {
+  background-size: 160px 90px;
+  background-image:
+    radial-gradient(1px 1px at 12px 14px, var(--foreground), transparent),
+    radial-gradient(1.5px 1.5px at 48px 60px, var(--gold), transparent),
+    radial-gradient(1px 1px at 90px 24px, var(--foreground), transparent),
+    radial-gradient(1px 1px at 130px 70px, var(--foreground), transparent),
+    radial-gradient(1.5px 1.5px at 150px 12px, var(--primary), transparent),
+    radial-gradient(1px 1px at 70px 84px, var(--foreground), transparent);
+  opacity: 0.75;
+  animation: star-twinkle 5s ease-in-out infinite;
+}
+.star-dust::after {
+  background-size: 97px 61px;
+  background-image:
+    radial-gradient(0.75px 0.75px at 20px 30px, var(--foreground), transparent),
+    radial-gradient(0.75px 0.75px at 70px 10px, var(--foreground), transparent),
+    radial-gradient(1px 1px at 55px 48px, var(--accent), transparent),
+    radial-gradient(0.75px 0.75px at 88px 55px, var(--foreground), transparent);
+  opacity: 0.5;
+  animation: star-twinkle 7s ease-in-out -2s infinite reverse;
+}
+@keyframes star-twinkle {
+  50% { opacity: 0.2; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .star-dust::before,
+  .star-dust::after { animation: none; }
+}

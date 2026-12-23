@@ -1,0 +1,83 @@
+import { Analytics } from '@vercel/analytics/next'
+import type { Metadata, Viewport } from 'next'
+import { Chakra_Petch, Inter } from 'next/font/google'
+import { AppShell } from '@/components/app-shell'
+import { PwaProvider } from '@/components/pwa/pwa-provider'
+import { QueueProvider } from '@/components/queue-provider'
+import { SpaceBackdrop } from '@/components/space-backdrop'
+import { getMembership } from '@/lib/access'
+import { getWalletView } from '@/lib/arena/wallet-view'
+import { getQueueSnapshot } from '@/lib/queue'
+import { getStaffRoles } from '@/lib/roles'
+import { getSessionUser } from '@/lib/session'
+import { getViewer } from '@/lib/viewer'
+import './globals.css'
+
+const inter = Inter({ subsets: ['latin'], variable: '--font-inter' })
+const chakra = Chakra_Petch({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-chakra',
+})
+
+export const metadata: Metadata = {
+  title: {
+    default: 'Dream Galaxy EST — Competitive Gaming Platform',
+    template: '%s · Dream Galaxy EST',
+  },
+  description:
+    'Live tournament brackets, solo and 1v1 matchmaking, crowdfunded bragging-rights tournaments, and rank tracking on Dream Galaxy EST.',
+  icons: {
+    icon: [
+      { url: '/icon-light-32x32.png', media: '(prefers-color-scheme: light)' },
+      { url: '/icon-dark-32x32.png', media: '(prefers-color-scheme: dark)' },
+      { url: '/icon.svg', type: 'image/svg+xml' },
+    ],
+    apple: [{ url: '/pwa-icon/180', sizes: '180x180', type: 'image/png' }],
+  },
+  applicationName: 'Dream Galaxy EST',
+  appleWebApp: { capable: true, title: 'DG', statusBarStyle: 'black-translucent' },
+  other: { 'mobile-web-app-capable': 'yes' },
+}
+
+export const viewport: Viewport = {
+  colorScheme: 'dark',
+  themeColor: '#09090b',
+  viewportFit: 'cover',
+}
+
+export default async function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode
+}>) {
+  const viewer = await getViewer().catch(() => null)
+  const queue = await getQueueSnapshot(viewer?.userId)
+  const sessionUser = viewer ? await getSessionUser().catch(() => null) : null
+  const staff = viewer ? (await getStaffRoles(sessionUser)).length > 0 : false
+  const wallet = viewer ? await getWalletView(viewer.userId) : null
+  const membershipStatus = sessionUser ? (await getMembership(sessionUser).catch(() => null))?.membershipStatus ?? 'EXPIRED' : null
+  return (
+    <html lang="en" className={`dark bg-background ${inter.variable} ${chakra.variable}`}>
+      <body className="isolate antialiased">
+        <SpaceBackdrop />
+        <QueueProvider initial={queue}>
+          <AppShell
+            staff={staff}
+            membershipStatus={membershipStatus}
+            walletCents={wallet?.availableCents ?? null}
+            viewer={
+              viewer
+                ? { tag: viewer.tag, rating: viewer.totalPoints, tier: viewer.tier, mode: viewer.mode, avatar: viewer.avatar }
+                : null
+            }
+          >
+            {children}
+          </AppShell>
+        </QueueProvider>
+        <PwaProvider />
+        {process.env.NODE_ENV === 'production' && <Analytics />}
+      </body>
+    </html>
+  )
+}
