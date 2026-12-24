@@ -7,7 +7,15 @@ import type { MatchRow } from '@/lib/db/schema'
 export type SessionUser = { id: string; name: string; email: string; emailVerified: boolean }
 
 export async function getSessionUser(): Promise<SessionUser | null> {
-  const session = await auth.api.getSession({ headers: await headers() })
+  // Accounts are optional until DATABASE_URL and BETTER_AUTH_SECRET are configured; never crash pages
+  // that merely check for a signed-in viewer in that state.
+  let session: Awaited<ReturnType<typeof auth.api.getSession>>
+  try {
+    session = await auth.api.getSession({ headers: await headers() })
+  } catch (error) {
+    console.warn('[session] could not read session', error instanceof Error ? error.message : error)
+    return null
+  }
   if (!session?.user) return null
   // One active session per account: a session that is no longer the newest was superseded by a login elsewhere.
   const newest = await pool

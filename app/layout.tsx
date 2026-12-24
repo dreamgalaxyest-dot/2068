@@ -76,7 +76,8 @@ export default async function RootLayout({
           </AppShell>
         </QueueProvider>
         <PwaProvider />
-        {process.env.NODE_ENV === 'production' && <Analytics />}
+        {/* The analytics script is only served on Vercel; skip it on other hosts so it does not 404. */}
+        {process.env.NODE_ENV === 'production' && process.env.VERCEL ? <Analytics /> : null}
       </body>
     </html>
   )
