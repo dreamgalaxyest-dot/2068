@@ -1,5 +1,9 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Chakra_Petch, Inter } from "next/font/google";
+
+import { SiteFooter } from "@/components/site-footer";
+import { SiteHeader } from "@/components/site-header";
+import { SpaceBackdrop } from "@/components/space-backdrop";
 
 import "./globals.css";
 
@@ -16,11 +20,25 @@ const chakraPetch = Chakra_Petch({
 
 export const metadata: Metadata = {
   title: {
-    default: "DreamGalaxyEST",
+    default: "DreamGalaxyEST — Enter the Cosmic Arena",
     template: "%s · DreamGalaxyEST",
   },
   description:
-    "Competitive gaming, tournaments, and live entertainment on Dream Galaxy EST.",
+    "DreamGalaxyEST is a competitive gaming arena: backed match purses, a seven-tier rank ladder, ranked matchmaking queues, and live tournament brackets.",
+  applicationName: "DreamGalaxyEST",
+  keywords: [
+    "DreamGalaxyEST",
+    "Cosmic Arena",
+    "CloutBook",
+    "competitive gaming",
+    "tournaments",
+    "matchmaking",
+  ],
+};
+
+export const viewport: Viewport = {
+  themeColor: "#05060d",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({
@@ -29,8 +47,15 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${chakraPetch.variable}`}>
-      <body className="font-sans">{children}</body>
+    <html lang="en" className={`dark ${inter.variable} ${chakraPetch.variable}`}>
+      <body className="relative font-sans antialiased">
+        <SpaceBackdrop />
+        <div className="relative flex min-h-dvh flex-col">
+          <SiteHeader />
+          <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-6 md:py-8">{children}</main>
+          <SiteFooter />
+        </div>
+      </body>
     </html>
   );
 }
