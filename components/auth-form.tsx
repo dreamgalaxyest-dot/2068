@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
 import { authClient } from "@/lib/auth-client";
@@ -20,6 +21,7 @@ function describeError(error: { message?: string } | null | undefined, isSignUp:
 }
 
 export function AuthForm({ mode, next }: { mode: Mode; next: string }) {
+  const router = useRouter();
   const isSignUp = mode === "sign-up";
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,8 +46,8 @@ export function AuthForm({ mode, next }: { mode: Mode; next: string }) {
         return;
       }
 
-      // Full navigation so the header's session hook picks up the new session.
-      window.location.assign(next);
+      router.push(next);
+      router.refresh();
     } catch {
       setError("The account service could not be reached. Please try again in a moment.");
       setPending(false);

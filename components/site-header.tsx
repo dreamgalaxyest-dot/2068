@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { LogOut, Menu, X } from "lucide-react";
 
 import { BrandMark } from "@/components/brand-mark";
@@ -17,24 +17,25 @@ const NAV = [
 ];
 
 export function SiteHeader() {
-  const pathname = usePathname();
+  const router = useRouter();
   const { data: session, isPending } = authClient.useSession();
   const [open, setOpen] = useState(false);
   const user = session?.user ?? null;
 
-  useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
-
   async function onSignOut() {
     await authClient.signOut();
-    window.location.assign("/");
+    router.push("/");
+    router.refresh();
   }
 
   return (
     <header className="cosmic-header sticky top-0 z-30">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-3 md:px-6">
-        <Link href="/" className="group flex shrink-0 items-center gap-3 focus-visible:outline-none">
+        <Link
+          href="/"
+          onClick={() => setOpen(false)}
+          className="group flex shrink-0 items-center gap-3 focus-visible:outline-none"
+        >
           <BrandMark className="logo-pulse size-11" sizes="44px" priority decorative />
           <span className="chrome-gold hidden font-display text-xl font-bold tracking-wide sm:block">
             DreamGalaxyEst
@@ -107,6 +108,7 @@ export function SiteHeader() {
               <li key={item.href}>
                 <Link
                   href={item.href}
+                  onClick={() => setOpen(false)}
                   className="block rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
                 >
                   {item.label}
@@ -117,6 +119,7 @@ export function SiteHeader() {
               <li>
                 <Link
                   href="/sign-in"
+                  onClick={() => setOpen(false)}
                   className="block rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-white/5 hover:text-foreground"
                 >
                   Sign in
