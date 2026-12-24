@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState, useTransition } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Loader2, MapPin, Swords, Users } from 'lucide-react'
 import { joinQueueAction, leaveQueueAction } from '@/app/actions/platform'
@@ -115,9 +116,9 @@ export function MatchmakingQueue({ compact = false, hometown = '' }: { compact?:
             {activeRegion}
           </span>
           {!hometown && !mine ? (
-            <a href="/profile" className="text-xs text-primary underline-offset-2 hover:underline">
+            <Link href="/profile" className="text-xs text-primary underline-offset-2 hover:underline">
               Add your city and state on your profile
-            </a>
+            </Link>
           ) : null}
         </div>
         <div className="flex gap-6 text-sm">
