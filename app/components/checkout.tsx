@@ -9,7 +9,10 @@ const publishableKey = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
 const stripePromise = publishableKey ? loadStripe(publishableKey) : null
 
 export default function Checkout({ productId }: { productId: string }) {
-  const fetchClientSecret = useCallback(() => startCheckoutSession(productId), [productId])
+  const startCheckoutSessionForProduct = useCallback(
+    () => startCheckoutSession(productId),
+    [productId],
+  )
 
   if (!stripePromise) {
     return <p>Membership checkout is not configured yet.</p>
@@ -17,7 +20,10 @@ export default function Checkout({ productId }: { productId: string }) {
 
   return (
     <div id="checkout">
-      <EmbeddedCheckoutProvider stripe={stripePromise} options={{ fetchClientSecret }}>
+      <EmbeddedCheckoutProvider
+        stripe={stripePromise}
+        options={{ fetchClientSecret: startCheckoutSessionForProduct }}
+      >
         <EmbeddedCheckout />
       </EmbeddedCheckoutProvider>
     </div>
