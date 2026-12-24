@@ -1,67 +1,88 @@
 import 'server-only'
-import { store, isStoreConfigured } from '@/lib/db/doc-store'
-import { getSessionUser, HttpError, type SessionUser } from '@/lib/session'
-import { OFFICIAL_TIERS, type MembershipStatus } from '@/lib/tiers'
+import { pool } from '@/lib/db'
+import { isStoreConfigured, store } from '@/lib/db/doc-store'
+import { HttpError, isAdminEmail, requireUser, type SessionUser } from '@/lib/session'
+import type { MembershipStatus } from '@/lib/tiers'
 
-export const MEMBERSHIP_REQUIRED_MESSAGE = 'An active membership is required to compete.'
-export const FAN_MODE_MESSAGE = 'Fan Mode accounts cannot compete. Switch back to competitor mode to continue.'
+export const TRIAL_DAYS = 30
+export const DAY_MS = 86_400_000
 
-export type AccessReason = 'ok' | 'unauthenticated' | 'fan_mode' | 'membership_required'
+export type AccessReason = 'staff' | 'member' | 'free_month' | 'lapsed' | 'fan_mode'
+export type Access = { allowed: boolean; reason: AccessReason; freeMonthEndsAt: string | null }
 
-export type Access = {
-  allowed: boolean
-  reason: AccessReason
-  membershipStatus: MembershipStatus
+/** End of the free first month, counted from the moment the auth account was created. */
+export async function freeMonthEndFor(userId: string): Promise<string | null> {
+  const { rows } = await pool.query<{ createdAt: Date }>('SELECT "createdAt" FROM "user" WHERE id = $1', [userId])
+  const created = rows[0]?.createdAt
+  return created ? new Date(new Date(created).getTime() + TRIAL_DAYS * DAY_MS).toISOString() : null
 }
+
+async function hasPaidMembership(userId: string): Promise<boolean> {
+  if (!isStoreConfigured()) return false
+  const status = (await store().collection('subscriptions').doc(userId).get()).data()?.status
+  return status === 'active' || status === 'trialing'
+}
+
+export async function isFanMode(userId: string): Promise<boolean> {
+  const { rows } = await pool.query('SELECT 1 FROM fan_mode_users WHERE user_id = $1', [userId])
+  return rows.length > 0
+}
+
+export async function setFanMode(userId: string, on: boolean): Promise<void> {
+  if (on) {
+    await pool.query('INSERT INTO fan_mode_users (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING', [userId])
+  } else {
+    await pool.query('DELETE FROM fan_mode_users WHERE user_id = $1', [userId])
+  }
+}
+
+/**
+ * Whether the player may use the competitive side of the platform. Staff and paying members always can;
+ * everyone else only until their free month ends. When neither the membership nor the signup date can be
+ * read the answer is no, so a database fault never hands out free access.
+ */
+export async function getAccess(user: SessionUser): Promise<Access> {
+  const freeMonthEndsAt = await freeMonthEndFor(user.id).catch(() => null)
+  if (user.emailVerified && isAdminEmail(user.email)) return { allowed: true, reason: 'staff', freeMonthEndsAt }
+  if (await hasPaidMembership(user.id).catch(() => false)) return { allowed: true, reason: 'member', freeMonthEndsAt }
+  if (await isFanMode(user.id).catch(() => false)) return { allowed: false, reason: 'fan_mode', freeMonthEndsAt }
+  if (freeMonthEndsAt && Date.now() < new Date(freeMonthEndsAt).getTime()) {
+    return { allowed: true, reason: 'free_month', freeMonthEndsAt }
+  }
+  return { allowed: false, reason: 'lapsed', freeMonthEndsAt }
+}
+
+export const MEMBERSHIP_REQUIRED_MESSAGE = 'Your free month has ended. Subscribe on the Billing page to keep playing.'
+export const FAN_MODE_MESSAGE = 'You are in Fan Mode. Activate a membership on the Billing page to compete.'
 
 export type Membership = {
   membershipStatus: MembershipStatus
-  plan?: string
-  currentPeriodEnd?: string | null
+  freeTrialExpired: boolean
+  freeMonthEndsAt: string | null
 }
 
-const TRIAL_DAYS = 7
-
-/** Reads the membership document (`memberships/{userId}`), falling back to the tier-based lifecycle. */
+/** Status for route protection: ACTIVE_MEMBER, FREE_TRIAL, EXPIRED or FAN_MODE. */
 export async function getMembership(user: SessionUser): Promise<Membership> {
-  if (isStoreConfigured()) {
-    try {
-      const snap = await store().collection('memberships').doc(user.id).get()
-      const d = snap.exists ? snap.data() : null
-      if (d && typeof d.membershipStatus === 'string') {
-        return { membershipStatus: d.membershipStatus as MembershipStatus, plan: d.plan, currentPeriodEnd: d.currentPeriodEnd ?? null }
-      }
-    } catch (error) {
-      console.error('[access] membership lookup failed', error)
-    }
-  }
-  // No stored membership: competitors get a trial window after sign-up, then expire.
-  const created = (user as { createdAt?: Date | string }).createdAt
-  if (created) {
-    const ageDays = (Date.now() - new Date(created).getTime()) / 86_400_000
-    if (ageDays <= TRIAL_DAYS) return { membershipStatus: 'FREE_TRIAL' }
-  }
-  return { membershipStatus: 'EXPIRED' }
-}
-
-export async function getAccess(session: SessionUser): Promise<Access> {
-  const membership = await getMembership(session)
-  const status = membership.membershipStatus
-  if (status === 'FAN_MODE') return { allowed: false, reason: 'fan_mode', membershipStatus: status }
-  if (status === 'EXPIRED') return { allowed: false, reason: 'membership_required', membershipStatus: status }
-  return { allowed: true, reason: 'ok', membershipStatus: status }
-}
-
-/** Signed-in user who is allowed to compete (trial or active member). Throws HttpError otherwise. */
-export async function requireAccess(): Promise<SessionUser> {
-  const user = await getSessionUser()
-  if (!user) throw new HttpError(401, 'Sign in required.')
   const access = await getAccess(user)
-  if (!access.allowed) {
-    if (access.reason === 'fan_mode') throw new HttpError(403, FAN_MODE_MESSAGE)
-    throw new HttpError(402, MEMBERSHIP_REQUIRED_MESSAGE)
-  }
+  const membershipStatus: MembershipStatus =
+    access.reason === 'staff' || access.reason === 'member'
+      ? 'ACTIVE_MEMBER'
+      : access.reason === 'fan_mode'
+        ? 'FAN_MODE'
+        : access.reason === 'free_month'
+          ? 'FREE_TRIAL'
+          : 'EXPIRED'
+  return { membershipStatus, freeTrialExpired: access.reason === 'lapsed', freeMonthEndsAt: access.freeMonthEndsAt }
+}
+
+/**
+ * Use in place of requireUser() for gameplay and anything that moves new money in. Account, billing,
+ * support, withdrawals and account deletion stay on requireUser() so a lapsed player is never locked
+ * out of their own account or funds.
+ */
+export async function requireAccess(): Promise<SessionUser> {
+  const user = await requireUser()
+  const access = await getAccess(user)
+  if (!access.allowed) throw new HttpError(402, access.reason === 'fan_mode' ? FAN_MODE_MESSAGE : MEMBERSHIP_REQUIRED_MESSAGE)
   return user
 }
-
-export const tierLabel = (name: string | null | undefined) => OFFICIAL_TIERS.find((t) => t.tier === name)?.tier ?? 'Bronze'

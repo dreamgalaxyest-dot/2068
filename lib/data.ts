@@ -1,36 +1,44 @@
-import type { OfficialTier } from '@/lib/tiers'
-import { OFFICIAL_TIERS } from '@/lib/tiers'
+export type RankTier = 'Bronze' | 'Silver' | 'Gold' | 'Platinum' | 'Diamond' | 'Nebula' | 'Supernova'
 
-/**
- * Official rank tiers and ranking helpers. Points = SR (skill) + BR (backer), starting at 0.
- * Kept separate from lib/tiers.ts so client components can import pure display data.
- */
-export type RankTier = OfficialTier
-
-export const rankTiers: { tier: RankTier; min: number }[] = [
-  { tier: 'Bronze', min: 0 },
-  { tier: 'Silver', min: 1100 },
-  { tier: 'Gold', min: 1500 },
-  { tier: 'Platinum', min: 1900 },
-  { tier: 'Diamond', min: 2300 },
-  { tier: 'Nebula', min: 2700 },
-  { tier: 'Supernova', min: 3100 },
-]
-
-export function tierForRating(rating: number): RankTier {
-  let current: RankTier = rankTiers[0].tier
-  for (const t of rankTiers) if (rating >= t.min) current = t.tier
-  return current
+export type BracketMatch = {
+  id: string
+  label?: string
+  winnerSlot?: 'A' | 'B' | null
+  verificationStatus?: 'none' | 'pending' | 'verified' | 'unverified' | 'disputed'
+  round: number
+  status: 'complete' | 'live' | 'upcoming'
+  playerA: { tag: string; seed: number; score: number | null } | null
+  playerB: { tag: string; seed: number; score: number | null } | null
+  startsAt?: string
+  /** Set by the bracket API: whether the current viewer may report this match's result. */
+  canReport?: boolean
 }
 
-export function tierProgress(rating: number): { tier: RankTier; next: RankTier | null; nextAt: number | null; pct: number } {
-  const tier = tierForRating(rating)
-  const index = rankTiers.findIndex((t) => t.tier === tier)
-  const current = rankTiers[index]
-  const next = rankTiers[index + 1] ?? null
-  if (!next) return { tier, next: null, nextAt: null, pct: 100 }
-  const pct = Math.max(0, Math.min(100, Math.round(((rating - current.min) / (next.min - current.min)) * 100)))
-  return { tier, next: next.tier, nextAt: next.min, pct }
+export type EventStatus = 'live' | 'registering' | 'upcoming' | 'complete'
+
+/** A tournament event stored in Neon (`events/{id}`). */
+export type TournamentEvent = {
+  id: string
+  ownerId: string
+  ownerName: string
+  name: string
+  game: string
+  format: string
+  status: EventStatus
+  maxPlayers: number
+  prize: string
+  startsAt: string | null
+  createdAt: string
+}
+
+export type MatchResult = {
+  id: string
+  opponent: string
+  label: string
+  result: 'W' | 'L'
+  score: string
+  ratingChange?: number
+  playedAt: string
 }
 
 export type LeaderboardEntry = {
@@ -41,44 +49,53 @@ export type LeaderboardEntry = {
   rank: RankTier
 }
 
-export type MatchResult = {
-  id: string
-  opponent: string
-  label?: string | null
-  result: 'W' | 'L'
-  score: string
-  ratingChange?: number
-  playedAt: string
+export const rankTiers: { tier: RankTier; min: number }[] = [
+  { tier: 'Bronze', min: 0 },
+  { tier: 'Silver', min: 1000 },
+  { tier: 'Gold', min: 1400 },
+  { tier: 'Platinum', min: 1800 },
+  { tier: 'Diamond', min: 2200 },
+  { tier: 'Nebula', min: 2600 },
+  { tier: 'Supernova', min: 3000 },
+]
+
+export function tierForRating(rating: number): RankTier {
+  let current: RankTier = rankTiers[0].tier
+  for (const t of rankTiers) {
+    if (rating >= t.min) current = t.tier
+  }
+  return current
 }
 
-export type BracketMatch = {
-  id: string
-  eventId: string
-  round: number
-  position: number
-  label: string | null
-  status: 'pending' | 'ready' | 'live' | 'complete'
-  playerA: { id: string; tag: string } | null
-  playerB: { id: string; tag: string } | null
-  scoreA: number | null
-  scoreB: number | null
-  winnerId: string | null
-  canReport?: boolean
-  verificationStatus?: string | null
+/** Names a bracket round relative to the final, e.g. 3 rounds: Quarterfinals, Semifinals, Grand Final. */
+export function roundName(round: number, totalRounds: number): string {
+  const fromEnd = totalRounds - round
+  if (fromEnd === 0) return 'Grand Final'
+  if (fromEnd === 1) return 'Semifinals'
+  if (fromEnd === 2) return 'Quarterfinals'
+  return `Round of ${2 ** (fromEnd + 1)}`
 }
+
+export const REGIONS = ['NA East', 'NA West', 'EU West', 'BR', 'KR'] as const
 
 export type Campaign = {
   id: string
   title: string
-  game: string
   host: string
+  game: string
   description: string
-  stakes: string
-  goal: number
   raised: number
+  goal: number
   backers: number
   daysLeft: number
-  status: string
+  stakes: string
 }
 
-export const OFFICIAL_TIER_NAMES = OFFICIAL_TIERS.map((t) => t.tier)
+export type NewsItem = {
+  id: string
+  title: string
+  summary: string
+  category: 'Platform' | 'Patch' | 'Event' | 'Community'
+  date: string
+  readTime: string
+}

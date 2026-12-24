@@ -1,12 +1,11 @@
-/** Domain error carrying the HTTP status and machine code returned by API routes. */
+/** Domain error carrying an HTTP status. Kept free of Next.js imports so services can run in scripts and tests. */
 export class FintechError extends Error {
-  status: number
-  code: string
-
-  constructor(status: number, message: string, code?: string) {
+  constructor(
+    public status: number,
+    message: string,
+    public code: string = 'error',
+  ) {
     super(message)
     this.name = 'FintechError'
-    this.status = status
-    this.code = code ?? (status === 401 ? 'unauthenticated' : 'fintech_error')
   }
 }

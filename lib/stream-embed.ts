@@ -1,94 +1,140 @@
-/** Stream URL parsing and embed helpers. Safe on client and server. */
-export type StreamPlatform = 'twitch' | 'youtube' | 'kick' | 'tiktok'
-export type StreamKind = 'live' | 'vod' | 'channel'
-
-export const STREAM_PLATFORMS: readonly StreamPlatform[] = ['twitch', 'youtube', 'kick', 'tiktok']
-
-export const PLATFORM_LABELS: Record<StreamPlatform, string> = {
-  twitch: 'Twitch',
-  youtube: 'YouTube',
-  kick: 'Kick',
-  tiktok: 'TikTok',
-}
+export const STREAM_PLATFORMS = ['twitch', 'kick', 'youtube', 'tiktok'] as const
+export type StreamPlatform = (typeof STREAM_PLATFORMS)[number]
+export type StreamKind = 'channel' | 'video'
 
 export type StreamSource = {
   platform: StreamPlatform
   kind: StreamKind
   externalId: string
-  embedUrl: string
-  watchUrl: string
 }
 
-export function isValidSource(source: { platform?: unknown; kind?: unknown; externalId?: unknown }): source is { platform: StreamPlatform; kind: StreamKind; externalId: string } {
-  return (
-    typeof source.platform === 'string' &&
-    (STREAM_PLATFORMS as readonly string[]).includes(source.platform) &&
-    (source.kind === 'live' || source.kind === 'vod' || source.kind === 'channel') &&
-    typeof source.externalId === 'string' &&
-    source.externalId.length > 0 &&
-    source.externalId.length <= 128
-  )
+export const PLATFORM_LABELS: Record<StreamPlatform, string> = {
+  twitch: 'Twitch',
+  kick: 'Kick',
+  youtube: 'YouTube',
+  tiktok: 'TikTok',
 }
 
-function trustedHost(host: string, domain: string): boolean {
-  return host === domain || host.endsWith(`.${domain}`)
+const TWITCH_CHANNEL = /^[A-Za-z0-9_]{3,25}$/
+const TWITCH_VIDEO = /^\d{5,15}$/
+const KICK_CHANNEL = /^[A-Za-z0-9_-]{2,25}$/
+const YOUTUBE_VIDEO = /^[A-Za-z0-9_-]{11}$/
+const YOUTUBE_CHANNEL = /^UC[A-Za-z0-9_-]{22}$/
+const TIKTOK_VIDEO = /^\d{8,25}$/
+
+const TWITCH_RESERVED = new Set(['videos', 'directory', 'downloads', 'settings', 'subscriptions', 'turbo', 'jobs'])
+
+/** Re-checks a stored source so a malformed document can never produce an embed URL. */
+export function isValidSource(source: StreamSource): boolean {
+  const { platform, kind, externalId } = source
+  switch (platform) {
+    case 'twitch':
+      return kind === 'channel' ? TWITCH_CHANNEL.test(externalId) : TWITCH_VIDEO.test(externalId)
+    case 'kick':
+      return kind === 'channel' && KICK_CHANNEL.test(externalId)
+    case 'youtube':
+      return kind === 'channel' ? YOUTUBE_CHANNEL.test(externalId) : YOUTUBE_VIDEO.test(externalId)
+    case 'tiktok':
+      return kind === 'video' && TIKTOK_VIDEO.test(externalId)
+    default:
+      return false
+  }
 }
 
-export function parseStreamUrl(input: string): { source: StreamSource } | { error: string } {
+export type ParseResult = { source: StreamSource } | { error: string }
+
+/** Turns a pasted stream or video URL into a validated platform + id. Raw URLs are never stored or embedded. */
+export function parseStreamUrl(input: string): ParseResult {
+  const trimmed = input.trim()
+  if (!trimmed || trimmed.length > 300) return { error: 'Paste a stream or video link.' }
+
   let url: URL
   try {
-    url = new URL(input.trim())
+    url = new URL(/^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`)
   } catch {
-    return { error: 'Enter a full stream URL (https://…).' }
+    return { error: 'That does not look like a valid link.' }
   }
-  if (url.protocol !== 'https:' && url.protocol !== 'http:') return { error: 'Stream links must be http(s).' }
-  const host = url.hostname.toLowerCase().replace(/^www\./, '')
-  const segments = url.pathname.split('/').filter(Boolean)
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return { error: 'Only web links are supported.' }
 
-  if (trustedHost(host, 'twitch.tv')) {
-    if (segments[0] === 'videos' && segments[1]) {
-      const id = segments[1].replace(/\D/g, '')
-      if (!/^\d+$/.test(id)) return { error: 'That Twitch VOD link is not valid.' }
-      return { source: { platform: 'twitch', kind: 'vod', externalId: id, embedUrl: `https://player.twitch.tv/?video=${id}&parent=localhost&autoplay=false`, watchUrl: `https://www.twitch.tv/videos/${id}` } }
+  const host = url.hostname.toLowerCase().replace(/^(www|m)\./, '')
+  const parts = url.pathname.split('/').filter(Boolean)
+  const done = (platform: StreamPlatform, kind: StreamKind, externalId: string): ParseResult => {
+    const source = { platform, kind, externalId }
+    return isValidSource(source) ? { source } : { error: `That ${PLATFORM_LABELS[platform]} link could not be read.` }
+  }
+
+  if (host === 'twitch.tv') {
+    if (parts[0] === 'videos' && parts[1]) return done('twitch', 'video', parts[1])
+    if (parts.length === 1 && !TWITCH_RESERVED.has(parts[0].toLowerCase())) return done('twitch', 'channel', parts[0])
+    return { error: 'Use a Twitch channel link (twitch.tv/name) or a video link.' }
+  }
+
+  if (host === 'kick.com') {
+    if (parts.length === 1) return done('kick', 'channel', parts[0])
+    return { error: 'Use a Kick channel link (kick.com/name).' }
+  }
+
+  if (host === 'youtu.be' && parts[0]) return done('youtube', 'video', parts[0])
+  if (host === 'youtube.com') {
+    const v = url.searchParams.get('v')
+    if (parts[0] === 'watch' && v) return done('youtube', 'video', v)
+    if ((parts[0] === 'live' || parts[0] === 'embed' || parts[0] === 'shorts') && parts[1] && parts[1] !== 'live_stream') {
+      return done('youtube', 'video', parts[1])
     }
-    if (segments[0]) {
-      const channel = segments[0].replace(/[^A-Za-z0-9_]/g, '').toLowerCase()
-      if (!channel) return { error: 'That Twitch channel link is not valid.' }
-      return { source: { platform: 'twitch', kind: 'channel', externalId: channel, embedUrl: `https://player.twitch.tv/?channel=${channel}&parent=localhost&autoplay=false`, watchUrl: `https://www.twitch.tv/${channel}` } }
-    }
-    return { error: 'Paste a Twitch channel or VOD link.' }
+    if (parts[0] === 'channel' && parts[1]) return done('youtube', 'channel', parts[1])
+    return { error: 'Use a YouTube watch link, a /live/ link, or a /channel/UC… link. @handle links cannot be embedded.' }
   }
 
-  if (trustedHost(host, 'youtube.com') || host === 'youtu.be') {
-    const id = host === 'youtu.be' ? segments[0] : url.searchParams.get('v') || (segments[0] === 'shorts' || segments[0] === 'live' || segments[0] === 'embed' ? segments[1] : segments[0] === 'watch' ? url.searchParams.get('v') : null)
-    if (!id || !/^[A-Za-z0-9_-]{6,20}$/.test(id)) return { error: 'Paste a YouTube video, live or channel link.' }
-    return { source: { platform: 'youtube', kind: 'vod', externalId: id, embedUrl: `https://www.youtube.com/embed/${id}`, watchUrl: `https://www.youtube.com/watch?v=${id}` } }
+  if (host === 'tiktok.com') {
+    const videoIdx = parts.indexOf('video')
+    if (videoIdx > 0 && parts[videoIdx + 1]) return done('tiktok', 'video', parts[videoIdx + 1])
+    return { error: 'Use a TikTok video link (tiktok.com/@name/video/…). TikTok LIVE cannot be embedded.' }
   }
 
-  if (trustedHost(host, 'kick.com')) {
-    const channel = (segments[0] ?? '').replace(/[^A-Za-z0-9_-]/g, '').toLowerCase()
-    if (!channel) return { error: 'Paste a Kick channel link.' }
-    return { source: { platform: 'kick', kind: 'channel', externalId: channel, embedUrl: `https://player.kick.com/${channel}?autoplay=false`, watchUrl: `https://kick.com/${channel}` } }
+  if (host === 'vm.tiktok.com' || host === 'vt.tiktok.com') {
+    return { error: 'Open the TikTok short link and paste the full tiktok.com/@name/video/… address.' }
   }
 
-  if (trustedHost(host, 'tiktok.com')) {
-    const handle = (segments[0] ?? '').replace(/^@/, '').replace(/[^A-Za-z0-9_.]/g, '')
-    if (!handle) return { error: 'Paste a TikTok live link.' }
-    return { source: { platform: 'tiktok', kind: 'channel', externalId: handle, embedUrl: `https://www.tiktok.com/@${handle}/live`, watchUrl: `https://www.tiktok.com/@${handle}/live` } }
-  }
-
-  return { error: 'Supported platforms: Twitch, YouTube, Kick and TikTok.' }
+  return { error: 'Supported platforms: Twitch, Kick, YouTube and TikTok.' }
 }
 
-export function embedUrlFor(source: Pick<StreamSource, 'platform' | 'kind' | 'externalId'>): string | null {
+export type EmbedOptions = { autoplay?: boolean; muted?: boolean }
+
+/** `parentHost` is the page hostname; Twitch refuses to render unless it matches. */
+export function buildEmbedUrl(source: StreamSource, parentHost: string, options: EmbedOptions = {}): string | null {
+  if (!isValidSource(source)) return null
+  const { autoplay = false, muted = true } = options
+  const id = encodeURIComponent(source.externalId)
+  const flag = (value: boolean) => (value ? 'true' : 'false')
+  const bit = (value: boolean) => (value ? '1' : '0')
+  switch (source.platform) {
+    case 'twitch': {
+      const target = source.kind === 'channel' ? `channel=${id}` : `video=v${id}`
+      return `https://player.twitch.tv/?${target}&parent=${encodeURIComponent(parentHost)}&muted=${flag(muted)}&autoplay=${flag(autoplay)}`
+    }
+    case 'kick':
+      return `https://player.kick.com/${id}?autoplay=${flag(autoplay)}&muted=${flag(muted)}`
+    case 'youtube': {
+      const params = `autoplay=${bit(autoplay)}&mute=${bit(muted)}&playsinline=1&rel=0`
+      return source.kind === 'channel'
+        ? `https://www.youtube-nocookie.com/embed/live_stream?channel=${id}&${params}`
+        : `https://www.youtube-nocookie.com/embed/${id}?${params}`
+    }
+    case 'tiktok':
+      return `https://www.tiktok.com/player/v1/${id}`
+  }
+}
+
+export function sourceHref(source: StreamSource): string {
+  const id = encodeURIComponent(source.externalId)
   switch (source.platform) {
     case 'twitch':
-      return source.kind === 'vod' ? `https://player.twitch.tv/?video=${source.externalId}&parent=localhost&autoplay=false` : `https://player.twitch.tv/?channel=${source.externalId}&parent=localhost&autoplay=false`
-    case 'youtube':
-      return `https://www.youtube.com/embed/${source.externalId}`
+      return source.kind === 'channel' ? `https://www.twitch.tv/${id}` : `https://www.twitch.tv/videos/${id}`
     case 'kick':
-      return `https://player.kick.com/${source.externalId}?autoplay=false`
-    default:
-      return null
+      return `https://kick.com/${id}`
+    case 'youtube':
+      return source.kind === 'channel' ? `https://www.youtube.com/channel/${id}` : `https://www.youtube.com/watch?v=${id}`
+    case 'tiktok':
+      return `https://www.tiktok.com/video/${id}`
   }
 }

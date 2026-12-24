@@ -4,7 +4,8 @@ import { bigserial, boolean, jsonb, pgTable, text, timestamp } from 'drizzle-orm
 import { Pool } from 'pg'
 import { resolveConnectionString } from '@/lib/db/connection'
 
-// Mirrors the live `stream_peers` and `signaling_messages` tables used by the live signaling routes.
+// Mirrors the live `stream_peers` and `signaling_messages` tables created by the signaling PR.
+// When that PR lands, point these imports at its shared `lib/db` client and schema instead.
 export const streamPeers = pgTable('stream_peers', {
   peerId: text('peerId').primaryKey(),
   matchId: text('matchId').notNull(),

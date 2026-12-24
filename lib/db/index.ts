@@ -1,17 +1,11 @@
-import { drizzle } from "drizzle-orm/node-postgres";
-import { Pool } from "pg";
-import * as schema from "./schema";
+import { drizzle } from 'drizzle-orm/node-postgres'
+import type { Pool } from 'pg'
+import { createPool } from './connection'
+import * as schema from './schema'
 
-// Reuse one pool across dev-server hot reloads instead of opening a new
-// connection per module instance.
-const globalForDb = globalThis as unknown as { pool?: Pool };
+const globalForDb = globalThis as unknown as { pgPool?: Pool }
 
-export const pool =
-  globalForDb.pool ??
-  new Pool({
-    connectionString: process.env.DATABASE_URL,
-  });
+export const pool = globalForDb.pgPool ?? createPool({ max: 10 })
+if (process.env.NODE_ENV !== 'production') globalForDb.pgPool = pool
 
-if (process.env.NODE_ENV !== "production") globalForDb.pool = pool;
-
-export const db = drizzle(pool, { schema });
+export const db = drizzle(pool, { schema })

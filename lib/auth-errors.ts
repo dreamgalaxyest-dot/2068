@@ -1,37 +1,26 @@
-/** Maps better-auth error codes/messages to short, user-facing copy. Safe on client and server. */
-const SIGN_IN: Record<string, string> = {
-  INVALID_EMAIL_OR_PASSWORD: 'Incorrect email or password.',
-  INVALID_PASSWORD: 'Incorrect email or password.',
-  USER_NOT_FOUND: 'Incorrect email or password.',
-  EMAIL_NOT_VERIFIED: 'Verify your email before signing in.',
-  BANNED_USER: 'This account has been suspended.',
-  TOO_MANY_REQUESTS: 'Too many attempts. Wait a moment and try again.',
-  INVALID_EMAIL: 'Enter a valid email address.',
-  ACCOUNTS_NOT_CONFIGURED: 'Sign-in is not configured on this environment yet.',
+type AuthError = { status?: number; code?: string; message?: string } | null | undefined
+
+/** Plain-language sign-up failure reasons, so the player is told what to fix instead of a generic message. */
+export function signUpErrorMessage(error: AuthError): string {
+  if (!error) return 'Could not create your account. Try again.'
+  if (error.status === 429) return 'Too many attempts. Wait a minute, then try again.'
+  if (error.code?.startsWith('USER_ALREADY_EXISTS')) return 'An account with this email already exists. Sign in instead.'
+  if (error.code === 'PASSWORD_TOO_SHORT') return 'Use a password with at least 8 characters.'
+  if (error.code === 'PASSWORD_TOO_LONG') return 'That password is too long. Use 128 characters or fewer.'
+  if (error.code === 'INVALID_EMAIL') return 'Enter a valid email address.'
+  if (error.status === 403) return 'This sign-up was blocked. Reload the page and try again.'
+  if (error.status && error.status >= 500) return 'The server had a problem. Try again in a moment.'
+  if (!error.status || error.status === 0) return 'Could not reach the server. Check your connection and try again.'
+  return 'Could not create your account. Check your details and try again.'
 }
 
-const SIGN_UP: Record<string, string> = {
-  USER_ALREADY_EXISTS: 'An account with that email already exists.',
-  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: 'An account with that email already exists.',
-  INVALID_EMAIL: 'Enter a valid email address.',
-  PASSWORD_TOO_SHORT: 'Password must be at least 8 characters.',
-  PASSWORD_TOO_LONG: 'That password is too long.',
-  EMAIL_NOT_VERIFIED: 'Check your inbox to verify your email.',
-  ACCOUNTS_NOT_CONFIGURED: 'Sign-up is not configured on this environment yet.',
+/** Plain-language sign-in failure reasons, so a rate limit or outage is not mistaken for a wrong password. */
+export function signInErrorMessage(error: AuthError): string {
+  if (!error) return 'Sign in failed. Try again.'
+  if (error.status === 429) return 'Too many attempts. Wait a minute, then try again.'
+  if (error.code === 'EMAIL_NOT_VERIFIED') return 'Verify your email first. Check your inbox for the verification link.'
+  if (error.status === 403) return 'This sign-in was blocked. Reload the page and try again.'
+  if (error.status && error.status >= 500) return 'The server had a problem. Try again in a moment.'
+  if (!error.status || error.status === 0) return 'Could not reach the server. Check your connection and try again.'
+  return 'Invalid email or password.'
 }
-
-function lookup(table: Record<string, string>, error: unknown, fallback: string): string {
-  if (!error) return fallback
-  if (typeof error === 'string') return table[error] ?? (error.length < 120 ? error : fallback)
-  const e = error as { code?: string; message?: string; status?: number }
-  if (e.code && table[e.code]) return table[e.code]
-  if (e.message) {
-    const key = Object.keys(table).find((k) => e.message!.toLowerCase().includes(k.toLowerCase().replace(/_/g, ' ')))
-    if (key) return table[key]
-    if (e.message.length < 140) return e.message
-  }
-  return fallback
-}
-
-export const signInErrorMessage = (error: unknown): string => lookup(SIGN_IN, error, 'Could not sign in. Try again.')
-export const signUpErrorMessage = (error: unknown): string => lookup(SIGN_UP, error, 'Could not create your account. Try again.')

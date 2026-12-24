@@ -1,49 +1,67 @@
-/** Extra-backing (crowd loans) terms and shared formatting helpers. Safe on client and server. */
+import type { RankTier } from '@/lib/data'
+import type { MatchFormat } from '@/lib/progression'
 
-export type MatchFormatKey = '1v1' | 'solo' | 'team'
-
-/** Player slots per match format. */
-export const FORMAT_PLAYERS: Record<string, { min: number; max: number }> = {
+/** How many players a match needs before it can go live, and how many can join. */
+export const FORMAT_PLAYERS: Record<MatchFormat, { min: number; max: number }> = {
   '1v1': { min: 2, max: 2 },
   solo: { min: 1, max: 1 },
   team: { min: 2, max: 10 },
 }
 
-/** Max interest (interest cap) a backer may charge, by the backed player's tier. */
-const INTEREST_CAP_BY_TIER: Record<string, number> = {
-  Bronze: 10,
-  Silver: 12,
-  Gold: 15,
-  Platinum: 18,
-  Diamond: 22,
-  Nebula: 26,
-  Supernova: 30,
+/** Highest interest (percent of principal) a Competitor backer may attach, by the backer's own tier. Gold and above only. */
+export const EXTRA_INTEREST_CAP: Record<RankTier, number> = {
+  Bronze: 0,
+  Silver: 0,
+  Gold: 2,
+  Platinum: 4,
+  Diamond: 6,
+  Nebula: 8,
+  Supernova: 10,
 }
 
-export function interestCapFor(tier: string | null | undefined): number {
-  return INTEREST_CAP_BY_TIER[tier ?? ''] ?? INTEREST_CAP_BY_TIER.Bronze
+/** Per-player amounts a backer can offer once a match is live, in cents. */
+export const EXTRA_SHARE_OPTIONS_CENTS = [100, 200, 500, 1000, 2000, 2500, 5000] as const
+export const EXTRA_MIN_SHARE_CENTS = 100
+export const EXTRA_MAX_SHARE_CENTS = 5000
+
+export const PAYBACK_DAYS_MIN = 1
+export const PAYBACK_DAYS_MAX = 90
+export const PAYBACK_DAYS_DEFAULT = 14
+
+export const OFFER_TTL_MS = 24 * 60 * 60 * 1000
+export const MAX_PENDING_OFFERS_PER_BACKER = 3
+
+export type OfferTerms = {
+  playerCount: number
+  shareCents: number
+  totalCents: number
+  interestPct: number
+  /** Interest owed by each player on their share. */
+  interestCents: number
+  /** Principal plus interest owed by each player. */
+  repayCents: number
 }
 
-/** Offer share options in cents (percentage share of future winnings the backer receives). */
-export const EXTRA_SHARE_OPTIONS_CENTS = [1000, 2000, 3000, 4000, 5000]
-export const PAYBACK_DAYS_MIN = 3
-export const PAYBACK_DAYS_MAX = 30
-export const PAYBACK_DAYS_DEFAULT = 7
-export const OFFER_EXPIRY_DAYS = 3
-
-export function daysUntil(iso: string | Date | null | undefined): number {
-  if (!iso) return 0
-  const target = new Date(iso).getTime()
-  if (Number.isNaN(target)) return 0
-  const today = new Date()
-  const start = Date.UTC(today.getFullYear(), today.getMonth(), today.getDate())
-  const end = Date.UTC(new Date(target).getUTCFullYear(), new Date(target).getUTCMonth(), new Date(target).getUTCDate())
-  return Math.round((end - start) / 86_400_000)
+/** The amount is split evenly: every player receives the same share and carries the same interest. */
+export function offerTerms(playerCount: number, shareCents: number, interestPct: number): OfferTerms {
+  const interestCents = Math.round((shareCents * interestPct) / 100)
+  return {
+    playerCount,
+    shareCents,
+    totalCents: shareCents * playerCount,
+    interestPct,
+    interestCents,
+    repayCents: shareCents + interestCents,
+  }
 }
 
-export function formatDueDate(iso: string | Date | null | undefined): string {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return '—'
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' })
+export const interestCapFor = (tier: RankTier) => EXTRA_INTEREST_CAP[tier]
+
+export const MS_PER_DAY = 24 * 60 * 60 * 1000
+
+export const formatDueDate = (iso: string) =>
+  new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+
+export function daysUntil(iso: string, now = Date.now()) {
+  return Math.ceil((new Date(iso).getTime() - now) / MS_PER_DAY)
 }

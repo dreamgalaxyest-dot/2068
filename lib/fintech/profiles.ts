@@ -1,177 +1,135 @@
-import 'server-only'
-import { store, type DocumentData } from '@/lib/db/doc-store'
-import { HttpError, type SessionUser } from '@/lib/session'
-import { TAG_PATTERN } from '@/lib/tag-pattern'
+import { randomBytes } from 'node:crypto'
+import { eq, sql } from 'drizzle-orm'
+import { db } from '@/lib/db'
+import { userProfiles, wallets } from '@/lib/db/schema'
+import { isUniqueViolation, type Db, type Tx } from '@/lib/fintech/db'
+import { FintechError } from '@/lib/fintech/errors'
 
-export type PlayerMode = 'competitor' | 'fan'
+export type ArenaProfile = typeof userProfiles.$inferSelect
+export type ArenaWallet = typeof wallets.$inferSelect
+export type ArenaUser = { id: string; name: string; email?: string }
 
-export type Profile = {
-  userId: string
-  mode: PlayerMode
-  tag: string
-  displayName: string
-  region: string
-  mainGame: string
-  bio: string
-  city: string
-  state: string
-  twitch: string
-  youtube: string
-  avatar: string
+const USERNAME = /^[A-Za-z0-9_]{3,20}$/
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/
+const HANDLE = /^[A-Za-z0-9 _.#-]{2,32}$/
+
+function candidateUsername(name: string): string {
+  const base = name.toLowerCase().replace(/[^a-z0-9_]/g, '').slice(0, 14) || 'player'
+  return `${base.padEnd(3, '0')}_${randomBytes(2).toString('hex')}`
 }
 
-export type ProfileInput = Omit<Profile, 'userId' | 'mode'>
-
-export type UsernameCheck = { available: boolean; verified: boolean; reason?: string }
-
-const MAX_BATCH = 200
-const TWITCH_HANDLE = /^[A-Za-z0-9_]{3,25}$/
-const YOUTUBE_HANDLE = /^@?[A-Za-z0-9_.-]{3,60}$/
-const TWITCH_HOSTS = ['twitch.tv', 'www.twitch.tv', 'm.twitch.tv']
-const YOUTUBE_HOSTS = ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be']
-
-const users = () => store().collection('users')
-const usernames = () => store().collection('usernames')
-
-function blankProfile(user: SessionUser): Profile {
-  return {
-    userId: user.id,
-    mode: 'fan',
-    tag: '',
-    displayName: user.name ?? '',
-    region: '',
-    mainGame: '',
-    bio: '',
-    city: '',
-    state: '',
-    twitch: '',
-    youtube: '',
-    avatar: '',
+/** Lazily creates the profile and wallet every arena feature depends on. Safe to call on every request. */
+export async function ensureProfile(
+  user: ArenaUser,
+  database: Db | Tx = db,
+): Promise<{ profile: ArenaProfile; wallet: ArenaWallet }> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const existing = await loadProfile(user.id, database)
+    if (existing) return existing
+    try {
+      await database.insert(userProfiles).values({ userId: user.id, username: candidateUsername(user.name) }).onConflictDoNothing()
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error
+      continue
+    }
+    await database.insert(wallets).values({ userId: user.id }).onConflictDoNothing()
+    const created = await loadProfile(user.id, database)
+    if (created) return created
   }
+  throw new FintechError(500, 'Could not create a profile.', 'profile_create_failed')
 }
 
-const text = (value: unknown) => (typeof value === 'string' ? value : '')
-
-function fromDocument(userId: string, data: DocumentData | undefined, fallbackName = ''): Profile {
-  return {
-    userId,
-    mode: data?.mode === 'competitor' ? 'competitor' : 'fan',
-    tag: text(data?.tag),
-    displayName: text(data?.displayName) || fallbackName,
-    region: text(data?.region),
-    mainGame: text(data?.mainGame),
-    bio: text(data?.bio),
-    city: text(data?.city),
-    state: text(data?.state),
-    twitch: text(data?.twitch),
-    youtube: text(data?.youtube),
-    avatar: text(data?.avatar),
-  }
+async function loadProfile(userId: string, database: Db | Tx) {
+  const [profile] = await database.select().from(userProfiles).where(eq(userProfiles.userId, userId)).limit(1)
+  if (!profile) return null
+  await database.insert(wallets).values({ userId }).onConflictDoNothing()
+  const [wallet] = await database.select().from(wallets).where(eq(wallets.userId, userId)).limit(1)
+  return wallet ? { profile, wallet } : null
 }
 
-/**
- * Accepts a bare handle or an https link on one of the expected hosts and returns it in a safe form.
- * Anything else (javascript:, data:, other sites) is rejected instead of stored.
- */
-function cleanChannel(raw: string | undefined, opts: { label: string; handle: RegExp; hosts: string[]; max: number }): string {
-  const value = (raw ?? '').trim()
-  if (!value) return ''
-  if (opts.handle.test(value)) return value
-  const candidate = /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value}`
-  let url: URL
+export type ProfilePatch = {
+  role?: unknown
+  username?: unknown
+  city?: unknown
+  state?: unknown
+  avatarUrl?: unknown
+  paypalPayoutEmail?: unknown
+  psnId?: unknown
+  xboxGamertag?: unknown
+  steamId?: unknown
+}
+
+const optionalText = (value: unknown, max: number): string | null => {
+  if (value === null || value === '') return null
+  if (typeof value !== 'string') throw new FintechError(400, 'Invalid value.', 'invalid_input')
+  const trimmed = value.trim()
+  if (trimmed.length > max) throw new FintechError(400, 'Value is too long.', 'invalid_input')
+  return trimmed || null
+}
+
+/** Avatars may be static images or animated GIF/WebP, served from our own origin or over https. */
+function avatarUrl(value: unknown): string | null {
+  const url = optionalText(value, 500)
+  if (!url) return null
+  if (url.startsWith('/') && !url.startsWith('//')) return url
   try {
-    url = new URL(candidate)
+    if (new URL(url).protocol === 'https:') return url
   } catch {
-    throw new HttpError(400, `Enter a ${opts.label} handle or link.`)
+    // falls through to the error below
   }
-  if (url.protocol !== 'https:' || !opts.hosts.includes(url.hostname.toLowerCase()) || url.username || url.password) {
-    throw new HttpError(400, `Enter a ${opts.label} handle or a link on ${opts.hosts[0]}.`)
-  }
-  const clean = url.toString()
-  if (clean.length > opts.max) throw new HttpError(400, `That ${opts.label} link is too long.`)
-  return clean
+  throw new FintechError(400, 'Avatar must be an https image URL.', 'invalid_input')
 }
 
-export function validateProfileInput(raw: Partial<Record<keyof ProfileInput, string>>): ProfileInput {
-  const tag = (raw.tag ?? '').trim()
-  if (tag && !TAG_PATTERN.test(tag)) {
-    throw new HttpError(400, 'Username must be 3-20 letters, numbers or underscores.')
+/** Updates only the fields the caller may change. KYC, ratings, tier and creator status are never client-writable. */
+export async function updateProfile(user: ArenaUser, patch: ProfilePatch, database: Db = db): Promise<ArenaProfile> {
+  await ensureProfile(user, database)
+  const set: Partial<typeof userProfiles.$inferInsert> = { updatedAt: new Date() }
+
+  if (patch.role !== undefined) {
+    if (patch.role !== 'competitor' && patch.role !== 'fan') throw new FintechError(400, 'Role must be competitor or fan.', 'invalid_input')
+    set.role = patch.role
   }
-  const clean = (value: string | undefined, max: number) => (value ?? '').trim().slice(0, max)
-  return {
-    tag,
-    displayName: clean(raw.displayName, 60),
-    region: clean(raw.region, 60),
-    mainGame: clean(raw.mainGame, 60),
-    bio: clean(raw.bio, 280),
-    city: clean(raw.city, 60),
-    state: clean(raw.state, 60),
-    twitch: cleanChannel(raw.twitch, { label: 'Twitch', handle: TWITCH_HANDLE, hosts: TWITCH_HOSTS, max: 100 }),
-    youtube: cleanChannel(raw.youtube, { label: 'YouTube', handle: YOUTUBE_HANDLE, hosts: YOUTUBE_HOSTS, max: 200 }),
-    avatar: clean(raw.avatar, 500),
-  }
-}
-
-export async function getOrCreateProfile(user: SessionUser): Promise<Profile> {
-  const snap = await users().doc(user.id).get()
-  if (!snap.exists) return blankProfile(user)
-  return fromDocument(user.id, snap.data(), user.name ?? '')
-}
-
-export async function getProfiles(userIds: string[]): Promise<Map<string, Profile>> {
-  const result = new Map<string, Profile>()
-  const ids = [...new Set(userIds.filter((id) => typeof id === 'string' && id))].slice(0, MAX_BATCH)
-  if (!ids.length) return result
-  const snaps = await store().getAll(...ids.map((id) => users().doc(id)))
-  for (const snap of snaps) {
-    if (!snap.exists) continue
-    const data = snap.data()
-    if (data?.deleted === true) continue
-    result.set(snap.ref.id, fromDocument(snap.ref.id, data))
-  }
-  return result
-}
-
-/**
- * Saves the profile and claims the username in one transaction. `usernames/{lowercase tag}` is the unique
- * index: a second claimant waits on the same document lock and then sees it is taken.
- */
-export async function saveProfile(user: SessionUser, input: ProfileInput): Promise<void> {
-  const nextKey = input.tag.toLowerCase()
-  await store().runTransaction(async (tx) => {
-    const userRef = users().doc(user.id)
-    const snap = await tx.get(userRef)
-    const oldKey = text(snap.data()?.tag).toLowerCase()
-
-    if (nextKey) {
-      const claimRef = usernames().doc(nextKey)
-      const claim = await tx.get(claimRef)
-      if (claim.exists && claim.data()?.userId !== user.id) throw new HttpError(409, 'That username is taken.')
-      if (!claim.exists) tx.set(claimRef, { userId: user.id, tag: input.tag, claimedAt: new Date() })
+  if (patch.username !== undefined) {
+    if (typeof patch.username !== 'string' || !USERNAME.test(patch.username)) {
+      throw new FintechError(400, 'Username must be 3-20 letters, numbers or underscores.', 'invalid_input')
     }
-    if (oldKey && oldKey !== nextKey) {
-      const oldRef = usernames().doc(oldKey)
-      const old = await tx.get(oldRef)
-      if (old.exists && old.data()?.userId === user.id) tx.delete(oldRef)
-    }
+    set.username = patch.username
+  }
+  if (patch.city !== undefined) set.city = optionalText(patch.city, 80)
+  if (patch.state !== undefined) set.state = optionalText(patch.state, 40)
+  if (patch.avatarUrl !== undefined) set.avatarUrl = avatarUrl(patch.avatarUrl)
+  if (patch.paypalPayoutEmail !== undefined) {
+    const email = optionalText(patch.paypalPayoutEmail, 254)?.toLowerCase() ?? null
+    if (email && !EMAIL.test(email)) throw new FintechError(400, 'Enter the email address of your PayPal account.', 'invalid_input')
+    set.paypalPayoutEmail = email
+  }
+  for (const [key, column] of [
+    ['psnId', 'psnId'],
+    ['xboxGamertag', 'xboxGamertag'],
+    ['steamId', 'steamId'],
+  ] as const) {
+    const value = patch[key]
+    if (value === undefined) continue
+    const text = optionalText(value, 32)
+    if (text && !HANDLE.test(text)) throw new FintechError(400, `Invalid ${key}.`, 'invalid_input')
+    set[column] = text
+  }
 
-    tx.set(userRef, { userId: user.id, ...input, updatedAt: new Date() }, { merge: true })
-  })
+  try {
+    const [row] = await database.update(userProfiles).set(set).where(eq(userProfiles.userId, user.id)).returning()
+    return row
+  } catch (error) {
+    if (isUniqueViolation(error)) throw new FintechError(409, 'That username is taken.', 'username_taken')
+    throw error
+  }
 }
 
-export async function checkUsername(tag: string, userId: string): Promise<UsernameCheck> {
-  const value = tag.trim()
-  if (!TAG_PATTERN.test(value)) {
-    return { available: false, verified: true, reason: 'Use 3-20 letters, numbers or underscores.' }
-  }
-  const claim = await usernames().doc(value.toLowerCase()).get()
-  if (claim.exists && claim.data()?.userId !== userId) {
-    return { available: false, verified: true, reason: 'That username is taken.' }
-  }
-  return { available: true, verified: true }
-}
-
-export async function setPlayerMode(user: SessionUser, mode: string): Promise<void> {
-  if (mode !== 'competitor' && mode !== 'fan') throw new HttpError(400, 'Choose Competitor or Fan.')
-  await users().doc(user.id).set({ userId: user.id, mode, updatedAt: new Date() }, { merge: true })
+export async function usernameAvailable(username: string, database: Db = db): Promise<boolean> {
+  if (!USERNAME.test(username)) return false
+  const rows = await database
+    .select({ userId: userProfiles.userId })
+    .from(userProfiles)
+    .where(sql`lower(${userProfiles.username}) = ${username.toLowerCase()}`)
+    .limit(1)
+  return rows.length === 0
 }

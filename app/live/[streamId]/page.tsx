@@ -1,0 +1,61 @@
+import type { Metadata } from 'next'
+import { headers } from 'next/headers'
+import { notFound, redirect } from 'next/navigation'
+import { assertMember, threadIdFromRoom } from '@/lib/social/orbit'
+import { PageHeader } from '@/components/panel'
+import { LiveRoom } from '@/components/live/live-room'
+import { getMatch } from '@/lib/bracket'
+import { getEvent } from '@/lib/events'
+import { getLiveUser } from '@/lib/live/session-user'
+import { MATCH_ID_PATTERN } from '@/lib/live/types'
+
+type Props = {
+  params: Promise<{ streamId: string }>
+}
+
+async function describeMatch(matchId: string) {
+  const match = await getMatch(matchId).catch(() => null)
+  const title =
+    match?.playerAName && match.playerBName ? `${match.playerAName} vs ${match.playerBName}` : `Match ${matchId.toUpperCase()}`
+  const event = match ? await getEvent(match.tournamentId).catch(() => null) : null
+  const eyebrow = [event?.name, match?.label].filter(Boolean).join(' · ') || 'Live match'
+  return { title, eyebrow }
+}
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { streamId } = await params
+  if (!MATCH_ID_PATTERN.test(streamId)) return { title: 'Live' }
+  return { title: `${(await describeMatch(streamId)).title} · Live` }
+}
+
+export default async function LivePage({ params }: Props) {
+  const { streamId } = await params
+
+  if (!MATCH_ID_PATTERN.test(streamId)) notFound()
+  const user = await getLiveUser(await headers())
+  const orbitThreadId = threadIdFromRoom(streamId)
+  if (orbitThreadId) {
+    if (!user) redirect(`/sign-in?next=/live/${streamId}`)
+    const member = await assertMember(orbitThreadId, user.id).then(() => true).catch(() => false)
+    if (!member) notFound()
+  }
+  const { title, eyebrow } = orbitThreadId
+    ? { title: 'Orbit Live', eyebrow: 'Private · friends only' }
+    : await describeMatch(streamId)
+
+  return (
+    <div className="mx-auto flex max-w-7xl flex-col">
+      <PageHeader
+        eyebrow={eyebrow}
+        title={title}
+        description="Competitors broadcast their screen and webcam peer-to-peer; spectators watch both feeds in real time."
+      />
+      <LiveRoom
+        key={streamId}
+        matchId={streamId}
+        defaultName={user?.name.slice(0, 32) ?? 'Spectator'}
+        signedIn={Boolean(user)}
+      />
+    </div>
+  )
+}

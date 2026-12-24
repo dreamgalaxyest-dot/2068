@@ -1,33 +1,26 @@
 import { FintechError } from '@/lib/fintech/errors'
 import { readJson, requireArenaUser, respond } from '@/lib/fintech/http'
-import { acceptFriend, listFriends, removeFriendship, sendFriendRequest } from '@/lib/social/friends'
-import { resolveUserId } from '@/lib/social/players'
+import { createSquad, listThreads, openDm } from '@/lib/social/orbit'
 
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
   return respond(async () => {
     const user = await requireArenaUser()
-    return listFriends(user.id)
+    return { threads: await listThreads(user.id) }
   })
 }
 
+/** `{ friendId }` opens (or creates) a 1-on-1 thread; `{ name, memberIds }` creates a Squad Orbit. */
 export async function POST(request: Request) {
   return respond(async () => {
     const user = await requireArenaUser()
     const body = await readJson(request)
-    const action = typeof body.action === 'string' ? body.action : ''
-    const targetId =
-      typeof body.userId === 'string' && body.userId
-        ? body.userId
-        : typeof body.handle === 'string'
-          ? await resolveUserId(body.handle.trim())
-          : null
-    if (!targetId) throw new FintechError(404, 'Player not found.', 'not_found')
-
-    if (action === 'request') return { state: await sendFriendRequest(user.id, targetId) }
-    if (action === 'accept') return { state: await acceptFriend(user.id, targetId) }
-    if (action === 'decline' || action === 'remove' || action === 'cancel') return { state: await removeFriendship(user.id, targetId) }
-    throw new FintechError(400, 'Unknown friend action.', 'invalid_input')
-  })
+    if (typeof body.friendId === 'string') return { threadId: await openDm(user.id, body.friendId) }
+    if (typeof body.name === 'string' && Array.isArray(body.memberIds)) {
+      const ids = body.memberIds.filter((x): x is string => typeof x === 'string').slice(0, 20)
+      return { threadId: await createSquad(user.id, body.name, ids) }
+    }
+    throw new FintechError(400, 'Choose a friend or name a Squad Orbit.', 'invalid_input')
+  }, { status: 201 })
 }
