@@ -1,39 +1,22 @@
-import type { Metadata } from "next";
-import Link from "next/link";
+import { redirect } from 'next/navigation'
+import { AuthForm } from '@/components/auth-form'
+import { safeNextPath } from '@/lib/safe-redirect'
+import { getSessionUser } from '@/lib/session'
 
-import { AuthForm } from "@/components/auth-form";
-import { BrandMark } from "@/components/brand-mark";
+export const metadata = { title: 'Sign in | Dream Galaxy EST' }
 
-export const metadata: Metadata = { title: "Sign in" };
-
-function safeNext(raw: string | string[] | undefined) {
-  const value = Array.isArray(raw) ? raw[0] : raw;
-  if (!value) return "/";
-  if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return "/";
-  return value;
-}
-
-export default async function SignInPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ next?: string | string[] }>;
-}) {
-  const { next } = await searchParams;
-  const target = safeNext(next);
-
+export default async function SignInPage({ searchParams }: { searchParams: Promise<{ next?: string; reason?: string }> }) {
+  const params = await searchParams
+  const next = safeNextPath(params.next)
+  if (await getSessionUser()) redirect(next)
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col items-center gap-6 py-6 sm:py-10">
-      <div className="flex flex-col items-center gap-3 text-center">
-        <BrandMark className="size-16" sizes="64px" priority decorative />
-        <h1 className="font-display text-3xl font-bold text-white">Welcome back, competitor</h1>
-        <p className="text-sm text-muted-foreground">
-          Sign in to manage your matches, wallet, and rank.
+    <>
+      {params.reason === 'expired' ? (
+        <p role="status" className="mb-4 w-full rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+          Session expired due to inactive membership. Sign in again to upgrade or continue in Fan Mode.
         </p>
-      </div>
-      <AuthForm mode="sign-in" next={target} />
-      <Link href="/" className="text-xs text-muted-foreground transition-colors hover:text-foreground">
-        ← Back to home
-      </Link>
-    </div>
-  );
+      ) : null}
+      <AuthForm mode="sign-in" next={next} />
+    </>
+  )
 }
