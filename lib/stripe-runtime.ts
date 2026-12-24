@@ -4,6 +4,7 @@ import { HttpError } from '@/lib/session'
 import {
   isLiveStripePublishableKey,
   isLiveStripeSecretKey,
+  isStripeWebhookSecret,
   isTestStripePublishableKey,
   isTestStripeSecretKey,
   readStripeEnv,
@@ -40,12 +41,35 @@ export function liveCheckoutProblem(): string | null {
   if (!webhook.value) {
     return 'Live payments are not set up yet: STRIPE_WEBHOOK_SECRET is missing, so memberships could not be activated after payment.'
   }
+  if (!isStripeWebhookSecret(webhook.value)) {
+    return 'Live payments are not set up yet: STRIPE_WEBHOOK_SECRET is not a Stripe webhook signing secret. Copy the signing secret from the live webhook endpoint in Stripe (whsec_...).'
+  }
   return null
 }
 
 export function assertLiveCheckout(): void {
   const problem = liveCheckoutProblem()
   if (problem) throw new HttpError(503, problem)
+}
+
+/** Converts Stripe setup failures into actionable messages without exposing key material. */
+export function checkoutErrorMessage(error: unknown): string {
+  if (error instanceof HttpError) return error.message
+  const e = error as { message?: unknown; type?: unknown } | null
+  const message = typeof e?.message === 'string' ? e.message : ''
+  if (/No such customer/i.test(message)) {
+    return 'Your saved Stripe customer no longer exists. Refresh this page to create a fresh one, then try again.'
+  }
+  if (/permission|restricted key|not authorized|does not have the required permissions/i.test(message)) {
+    return 'The Stripe secret key cannot create Checkout Sessions, Customers, or Subscriptions. Grant those write permissions in Stripe, then try again.'
+  }
+  if (/test mode|livemode/i.test(message) && /key/i.test(message)) {
+    return 'The Stripe publishable key and secret key are from different Stripe modes. Use both live keys in Vercel.'
+  }
+  if (/No such price|product/i.test(message)) {
+    return 'Stripe rejected the membership price. Confirm the Stripe account is active for live charges, then try again.'
+  }
+  return 'Stripe could not start checkout. Confirm the Stripe account is active for live charges and can create customers and subscriptions, then try again.'
 }
 
 /** Test keys only ever see test events and live keys only live ones; anything else is rejected. */

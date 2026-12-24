@@ -2,6 +2,7 @@ const LIVE_SECRET = /^(sk|rk)_live_/
 const TEST_SECRET = /^(sk|rk)_test_/
 const LIVE_PUBLISHABLE = /^pk_live_/
 const TEST_PUBLISHABLE = /^pk_test_/
+const WEBHOOK_SECRET = /^whsec_\S+$/
 
 export type StripeEnvValue = {
   raw: string
@@ -42,4 +43,8 @@ export function isLiveStripePublishableKey(value: string): boolean {
 
 export function isTestStripePublishableKey(value: string): boolean {
   return TEST_PUBLISHABLE.test(value)
+}
+
+export function isStripeWebhookSecret(value: string): boolean {
+  return WEBHOOK_SECRET.test(value)
 }

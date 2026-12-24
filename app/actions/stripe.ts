@@ -1,8 +1,8 @@
 'use server'
 
 import { prepareCheckout, PLANS, isPlanId, type PlanId } from '@/lib/billing'
+import { checkoutErrorMessage, getStripe } from '@/lib/stripe-runtime'
 import { getSessionUser, HttpError } from '@/lib/session'
-import { stripe } from '@/lib/stripe'
 
 type Product = {
   id: PlanId
@@ -34,46 +34,66 @@ async function getProduct(productId: string): Promise<Product> {
   return PRODUCTS[productId]
 }
 
-export async function startCheckoutSession(productId: string) {
-  const user = await getSessionUser()
-  if (!user) throw new HttpError(401, 'Sign in to start checkout.')
-  // Implement your product catalog lookup.
-  const product = await getProduct(productId)
-  const { customer, remainingDays, idempotencyKey } = await prepareCheckout(user, product.id)
+export type StartCheckoutResult = { clientSecret: string } | { error: string }
 
-  // Create Checkout Sessions from body params.
-  const session = await stripe.checkout.sessions.create(
-    {
-      ui_mode: 'embedded',
-      redirect_on_completion: 'never',
-      line_items: [
-        {
-          price_data: {
-            currency: 'usd',
-            product_data: {
-              name: product.name,
-              description: product.description,
+function logCheckoutFailure(error: unknown) {
+  const e = error as { name?: unknown; type?: unknown; code?: unknown; requestId?: unknown; message?: unknown } | null
+  console.error('[stripe-checkout] could not start checkout', {
+    name: typeof e?.name === 'string' ? e.name : 'Error',
+    type: typeof e?.type === 'string' ? e.type : undefined,
+    code: typeof e?.code === 'string' ? e.code : undefined,
+    requestId: typeof e?.requestId === 'string' ? e.requestId : undefined,
+    message: typeof e?.message === 'string' ? e.message : undefined,
+  })
+}
+
+export async function startCheckoutSession(productId: string): Promise<StartCheckoutResult> {
+  try {
+    const user = await getSessionUser()
+    if (!user) throw new HttpError(401, 'Sign in to start checkout.')
+    // Implement your product catalog lookup.
+    const product = await getProduct(productId)
+    const { customer, remainingDays, idempotencyKey } = await prepareCheckout(user, product.id)
+    const stripe = await getStripe()
+
+    // Create Checkout Sessions from body params.
+    const session = await stripe.checkout.sessions.create(
+      {
+        ui_mode: 'embedded',
+        redirect_on_completion: 'never',
+        line_items: [
+          {
+            price_data: {
+              currency: 'usd',
+              product_data: {
+                name: product.name,
+                description: product.description,
+              },
+              unit_amount: product.priceInCents,
+              recurring: { interval: product.interval },
             },
-            unit_amount: product.priceInCents,
-            recurring: { interval: product.interval },
+            quantity: 1,
           },
-          quantity: 1,
-        },
-      ],
-      mode: 'subscription',
-      customer,
-      client_reference_id: user.id,
-      allowed_payment_method_types: ['card'],
-      payment_method_collection: 'always',
-      subscription_data: {
+        ],
+        mode: 'subscription',
+        customer,
+        client_reference_id: user.id,
         metadata: { userId: user.id, plan: product.id },
-        // Stripe needs at least two days of trial; a shorter remainder is billed straight away.
-        ...(remainingDays >= 2 ? { trial_period_days: remainingDays } : {}),
+        allowed_payment_method_types: ['card'],
+        payment_method_collection: 'always',
+        subscription_data: {
+          metadata: { userId: user.id, plan: product.id },
+          // Stripe needs at least two days of trial; a shorter remainder is billed straight away.
+          ...(remainingDays >= 2 ? { trial_period_days: remainingDays } : {}),
+        },
       },
-    },
-    { idempotencyKey },
-  )
+      { idempotencyKey },
+    )
 
-  if (!session.client_secret) throw new HttpError(502, 'Could not start checkout.')
-  return session.client_secret
+    if (!session.client_secret) throw new HttpError(502, 'Stripe did not return a checkout secret. Try again.')
+    return { clientSecret: session.client_secret }
+  } catch (error) {
+    logCheckoutFailure(error)
+    return { error: checkoutErrorMessage(error) }
+  }
 }
