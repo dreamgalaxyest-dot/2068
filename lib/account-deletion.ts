@@ -1,7 +1,7 @@
 import 'server-only'
 import { eq, sql } from 'drizzle-orm'
 import { headers } from 'next/headers'
-import { auth } from '@/lib/auth'
+import { getAuth } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { linkedAccounts, notifications, policyAcceptances, user, userSettings } from '@/lib/db/schema'
 import { store, isStoreConfigured } from '@/lib/db/doc-store'
@@ -23,7 +23,7 @@ export async function verifyCurrentPassword(password: unknown): Promise<void> {
   const key = `password:${id}`
   await assertNotLocked(key, PASSWORD_MAX_FAILURES)
   try {
-    await auth.api.verifyPassword({ body: { password }, headers: await headers() })
+    await getAuth().api.verifyPassword({ body: { password }, headers: await headers() })
   } catch {
     await recordFailure(key, PASSWORD_LOCK_MS)
     throw new HttpError(403, 'That password is not correct.')

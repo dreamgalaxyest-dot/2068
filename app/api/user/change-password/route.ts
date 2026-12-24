@@ -1,5 +1,5 @@
 import { headers } from 'next/headers'
-import { auth } from '@/lib/auth'
+import { getAuth } from '@/lib/auth'
 import { HttpError, errorResponse, requireUser } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
     if (newPassword !== confirmPassword) throw new HttpError(400, 'New passwords do not match.')
     if (newPassword === currentPassword) throw new HttpError(400, 'Choose a password you have not used here.')
     try {
-      await auth.api.changePassword({
+      await getAuth().api.changePassword({
         body: { currentPassword, newPassword, revokeOtherSessions: true },
         headers: await headers(),
       })

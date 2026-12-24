@@ -1,7 +1,7 @@
 import 'server-only'
 import { and, asc, desc, eq } from 'drizzle-orm'
 import { headers } from 'next/headers'
-import { auth } from '@/lib/auth'
+import { getAuth, isAuthConfigured } from '@/lib/auth'
 import { db } from '@/lib/db'
 import { linkedAccounts, statSnapshots, type LinkedAccountRow } from '@/lib/db/schema'
 import { decryptJson, encryptJson } from '@/lib/crypto'
@@ -204,8 +204,13 @@ export type LinkedAccountView = {
 }
 
 export async function getSessionUserId(): Promise<string | null> {
-  const session = await auth.api.getSession({ headers: await headers() })
-  return session?.user?.id ?? null
+  if (!isAuthConfigured()) return null
+  try {
+    const session = await getAuth().api.getSession({ headers: await headers() })
+    return session?.user?.id ?? null
+  } catch {
+    return null
+  }
 }
 
 /** Never selects encryptedCredentials or raw profile data; only display-safe fields leave the server. */

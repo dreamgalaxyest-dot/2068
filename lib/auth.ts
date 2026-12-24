@@ -2,9 +2,11 @@ import { betterAuth } from 'better-auth'
 import { twoFactor } from 'better-auth/plugins'
 import { passkey } from '@better-auth/passkey'
 import { pool } from '@/lib/db'
+import { resolveConnectionString } from '@/lib/db/connection'
 import { renderActionEmail, sendEmail } from '@/lib/email'
 
-export const auth = betterAuth({
+function createAuth() {
+  return betterAuth({
   database: pool,
   plugins: [twoFactor({ issuer: 'Dream Galaxy EST' }), passkey({ rpName: 'Dream Galaxy EST' })],
   databaseHooks: {
@@ -134,4 +136,20 @@ export const auth = betterAuth({
         },
       }
     : {}),
-})
+  })
+}
+
+let authInstance: ReturnType<typeof createAuth> | null = null
+
+/** Accounts need a real PostgreSQL connection and an explicit signing secret before Better Auth is created. */
+export function isAuthConfigured(): boolean {
+  return Boolean(resolveConnectionString() && process.env.BETTER_AUTH_SECRET?.trim())
+}
+
+export function getAuth() {
+  if (!isAuthConfigured()) {
+    throw new Error('Accounts are not configured: DATABASE_URL and BETTER_AUTH_SECRET are required.')
+  }
+  authInstance ??= createAuth()
+  return authInstance
+}

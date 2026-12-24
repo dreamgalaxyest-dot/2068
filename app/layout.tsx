@@ -46,6 +46,9 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 }
 
+// The shell reads the signed-in viewer, live queue and wallet on every request.
+export const dynamic = 'force-dynamic'
+
 export default async function RootLayout({
   children,
 }: Readonly<{
