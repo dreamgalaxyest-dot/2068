@@ -10,19 +10,22 @@ export type StripeEnvValue = {
 }
 
 /**
- * Reads a Stripe environment value and detects common Vercel paste mistakes: surrounding quotes,
- * leading/trailing spaces or newlines. We keep `raw` for the official Stripe client and expose the
- * normalized `value` for clear diagnostics without changing the official client wiring.
+ * Removes surrounding whitespace, newlines and matching quotes that are commonly introduced when
+ * secrets are pasted into a hosting dashboard. Stripe keys never intentionally start or end with
+ * these characters, so every consumer can safely use the normalized value.
  */
+export function normalizeStripeEnvValue(raw: string): string {
+  const trimmed = raw.trim()
+  return trimmed.length >= 2 &&
+    ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'")))
+    ? trimmed.slice(1, -1).trim()
+    : trimmed
+}
+
 export function readStripeEnv(name: string): StripeEnvValue {
   const raw = process.env[name] ?? ''
-  const trimmed = raw.trim()
-  const unquoted =
-    trimmed.length >= 2 &&
-    ((trimmed.startsWith('"') && trimmed.endsWith('"')) || (trimmed.startsWith("'") && trimmed.endsWith("'")))
-      ? trimmed.slice(1, -1).trim()
-      : trimmed
-  return { raw, value: unquoted, hasExtraFormatting: raw !== unquoted }
+  const value = normalizeStripeEnvValue(raw)
+  return { raw, value, hasExtraFormatting: raw !== value }
 }
 
 export function isLiveStripeSecretKey(value: string): boolean {

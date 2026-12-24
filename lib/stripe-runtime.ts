@@ -20,9 +20,6 @@ export function isStripeConfigured(): boolean {
 export function liveCheckoutProblem(): string | null {
   const secret = readStripeEnv('STRIPE_SECRET_KEY')
   if (!secret.value) return 'Live payments are not set up yet: STRIPE_SECRET_KEY is missing.'
-  if (secret.hasExtraFormatting) {
-    return 'Live payments are not set up yet: STRIPE_SECRET_KEY has extra spaces or quotes. Paste only the raw live key (sk_live_...) in Vercel.'
-  }
   if (isTestStripeSecretKey(secret.value)) {
     return 'Live payments are not set up yet: STRIPE_SECRET_KEY is a test key. Add your live key (sk_live_...).'
   }
@@ -32,9 +29,6 @@ export function liveCheckoutProblem(): string | null {
 
   const publishable = readStripeEnv('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY')
   if (!publishable.value) return 'Live payments are not set up yet: NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing.'
-  if (publishable.hasExtraFormatting) {
-    return 'Live payments are not set up yet: NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY has extra spaces or quotes. Paste only the raw live key (pk_live_...) in Vercel and redeploy.'
-  }
   if (isTestStripePublishableKey(publishable.value)) {
     return 'Live payments are not set up yet: NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is a test key. Add your live key (pk_live_...).'
   }
@@ -46,9 +40,6 @@ export function liveCheckoutProblem(): string | null {
   if (!webhook.value) {
     return 'Live payments are not set up yet: STRIPE_WEBHOOK_SECRET is missing, so memberships could not be activated after payment.'
   }
-  if (webhook.hasExtraFormatting) {
-    return 'Live payments are not set up yet: STRIPE_WEBHOOK_SECRET has extra spaces or quotes. Paste only the raw webhook secret (whsec_...) in Vercel.'
-  }
   return null
 }
 
@@ -59,8 +50,10 @@ export function assertLiveCheckout(): void {
 
 /** Test keys only ever see test events and live keys only live ones; anything else is rejected. */
 export function eventMatchesKeyMode(livemode: boolean): boolean {
-  const key = process.env.STRIPE_SECRET_KEY ?? ''
-  return key.startsWith('sk_live_') || key.startsWith('rk_live_') ? livemode : !livemode
+  const key = readStripeEnv('STRIPE_SECRET_KEY').value
+  if (isLiveStripeSecretKey(key)) return livemode
+  if (isTestStripeSecretKey(key)) return !livemode
+  return false
 }
 
 /**
