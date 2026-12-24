@@ -1,11 +1,16 @@
 import 'server-only'
 import type Stripe from 'stripe'
 import { HttpError } from '@/lib/session'
-
-const LIVE_SECRET = /^(sk|rk)_live_/
+import {
+  isLiveStripePublishableKey,
+  isLiveStripeSecretKey,
+  isTestStripePublishableKey,
+  isTestStripeSecretKey,
+  readStripeEnv,
+} from '@/lib/stripe-env'
 
 export function isStripeConfigured(): boolean {
-  return Boolean(process.env.STRIPE_SECRET_KEY)
+  return Boolean(readStripeEnv('STRIPE_SECRET_KEY').value)
 }
 
 /**
@@ -13,16 +18,36 @@ export function isStripeConfigured(): boolean {
  * webhook secret is missing (or a test key is configured), otherwise null.
  */
 export function liveCheckoutProblem(): string | null {
-  const secret = process.env.STRIPE_SECRET_KEY
-  if (!secret) return 'Live payments are not set up yet: STRIPE_SECRET_KEY is missing.'
-  if (!LIVE_SECRET.test(secret)) return 'Live payments are not set up yet: STRIPE_SECRET_KEY is a test key. Add your live key (sk_live_...).'
-  const publishable = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
-  if (!publishable) return 'Live payments are not set up yet: NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing.'
-  if (!publishable.startsWith('pk_live_')) {
+  const secret = readStripeEnv('STRIPE_SECRET_KEY')
+  if (!secret.value) return 'Live payments are not set up yet: STRIPE_SECRET_KEY is missing.'
+  if (secret.hasExtraFormatting) {
+    return 'Live payments are not set up yet: STRIPE_SECRET_KEY has extra spaces or quotes. Paste only the raw live key (sk_live_...) in Vercel.'
+  }
+  if (isTestStripeSecretKey(secret.value)) {
+    return 'Live payments are not set up yet: STRIPE_SECRET_KEY is a test key. Add your live key (sk_live_...).'
+  }
+  if (!isLiveStripeSecretKey(secret.value)) {
+    return 'Live payments are not set up yet: STRIPE_SECRET_KEY is not a live secret key. Use the live key from Stripe (sk_live_... or rk_live_...).'
+  }
+
+  const publishable = readStripeEnv('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY')
+  if (!publishable.value) return 'Live payments are not set up yet: NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is missing.'
+  if (publishable.hasExtraFormatting) {
+    return 'Live payments are not set up yet: NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY has extra spaces or quotes. Paste only the raw live key (pk_live_...) in Vercel and redeploy.'
+  }
+  if (isTestStripePublishableKey(publishable.value)) {
     return 'Live payments are not set up yet: NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is a test key. Add your live key (pk_live_...).'
   }
-  if (!process.env.STRIPE_WEBHOOK_SECRET) {
+  if (!isLiveStripePublishableKey(publishable.value)) {
+    return 'Live payments are not set up yet: NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY is not a live publishable key. Use the live key from Stripe (pk_live_...).'
+  }
+
+  const webhook = readStripeEnv('STRIPE_WEBHOOK_SECRET')
+  if (!webhook.value) {
     return 'Live payments are not set up yet: STRIPE_WEBHOOK_SECRET is missing, so memberships could not be activated after payment.'
+  }
+  if (webhook.hasExtraFormatting) {
+    return 'Live payments are not set up yet: STRIPE_WEBHOOK_SECRET has extra spaces or quotes. Paste only the raw webhook secret (whsec_...) in Vercel.'
   }
   return null
 }
