@@ -1,7 +1,10 @@
 'use client'
 
 import { useCallback } from 'react'
-import { EmbeddedCheckout, EmbeddedCheckoutProvider } from '@stripe/react-stripe-js'
+import {
+  EmbeddedCheckout,
+  EmbeddedCheckoutProvider
+} from '@stripe/react-stripe-js'
 import { loadStripe } from '@stripe/stripe-js'
 import { startCheckoutSession } from '@/app/actions/stripe'
 
@@ -11,7 +14,7 @@ const stripePromise = publishableKey ? loadStripe(publishableKey) : null
 export default function Checkout({ productId }: { productId: string }) {
   const startCheckoutSessionForProduct = useCallback(
     () => startCheckoutSession(productId),
-    [productId],
+    [productId]
   )
 
   if (!stripePromise) {

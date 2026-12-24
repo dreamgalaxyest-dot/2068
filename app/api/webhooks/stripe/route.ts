@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { syncSubscription } from '@/lib/billing'
 import { applyCheckoutCompleted, applyIdentityVerification } from '@/lib/fintech/stripe-events'
 import { applyIdentitySession } from '@/lib/kyc'
-import { eventMatchesKeyMode, stripe } from '@/lib/stripe'
+import { eventMatchesKeyMode, getStripe, isStripeConfigured } from '@/lib/stripe-runtime'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,10 +11,12 @@ export async function POST(request: Request) {
   if (!secret) return NextResponse.json({ error: 'Webhook is not configured.' }, { status: 503 })
   const signature = request.headers.get('stripe-signature')
   if (!signature) return NextResponse.json({ error: 'Missing signature.' }, { status: 400 })
+  if (!isStripeConfigured()) return NextResponse.json({ error: 'Webhook is not configured.' }, { status: 503 })
 
   let event
   try {
-    event = stripe().webhooks.constructEvent(await request.text(), signature, secret)
+    const stripe = await getStripe()
+    event = stripe.webhooks.constructEvent(await request.text(), signature, secret)
   } catch {
     return NextResponse.json({ error: 'Invalid signature.' }, { status: 400 })
   }

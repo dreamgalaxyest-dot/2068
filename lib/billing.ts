@@ -3,7 +3,7 @@ import type Stripe from 'stripe'
 import { DAY_MS, TRIAL_DAYS, freeMonthEndFor } from '@/lib/access'
 import { store, isStoreConfigured } from '@/lib/db/doc-store'
 import { createNotifications } from '@/lib/notifications'
-import { assertLiveCheckout, stripe } from '@/lib/stripe'
+import { assertLiveCheckout, getStripe } from '@/lib/stripe-runtime'
 import { HttpError, type SessionUser } from '@/lib/session'
 
 export { TRIAL_DAYS }
@@ -96,16 +96,17 @@ function toStatus(status: Stripe.Subscription.Status): SubscriptionStatus {
 }
 
 async function paymentMethodFor(sub: Stripe.Subscription): Promise<Stripe.PaymentMethod | null> {
+  const stripe = await getStripe()
   const direct = sub.default_payment_method
   if (direct && typeof direct !== 'string') return direct
-  if (typeof direct === 'string') return stripe().paymentMethods.retrieve(direct)
+  if (typeof direct === 'string') return stripe.paymentMethods.retrieve(direct)
   const customerId = typeof sub.customer === 'string' ? sub.customer : sub.customer.id
-  const customer = await stripe().customers.retrieve(customerId, { expand: ['invoice_settings.default_payment_method'] })
+  const customer = await stripe.customers.retrieve(customerId, { expand: ['invoice_settings.default_payment_method'] })
   if (!customer.deleted) {
     const fallback = customer.invoice_settings?.default_payment_method
     if (fallback && typeof fallback !== 'string') return fallback
   }
-  const list = await stripe().paymentMethods.list({ customer: customerId, type: 'card', limit: 1 })
+  const list = await stripe.paymentMethods.list({ customer: customerId, type: 'card', limit: 1 })
   return list.data[0] ?? null
 }
 
@@ -117,7 +118,8 @@ async function paymentMethodFor(sub: Stripe.Subscription): Promise<Stripe.Paymen
  */
 export async function syncSubscription(subscriptionId: string): Promise<void> {
   if (!/^sub_[A-Za-z0-9]+$/.test(subscriptionId)) throw new HttpError(400, 'Invalid subscription.')
-  const sub = await stripe().subscriptions.retrieve(subscriptionId, { expand: ['default_payment_method'] })
+  const stripe = await getStripe()
+  const sub = await stripe.subscriptions.retrieve(subscriptionId, { expand: ['default_payment_method'] })
   const userId = sub.metadata?.userId
   if (!userId) return
 
@@ -129,9 +131,9 @@ export async function syncSubscription(subscriptionId: string): Promise<void> {
   // Checkout refuses to start while a live subscription exists, so a second live one is a duplicate from a race.
   const isLive = (s: SubscriptionStatus) => s === 'trialing' || s === 'active' || s === 'past_due'
   if (existing?.stripeSubscriptionId && existing.stripeSubscriptionId !== sub.id && isLive(status)) {
-    const tracked = await stripe().subscriptions.retrieve(existing.stripeSubscriptionId).catch(() => null)
+    const tracked = await stripe.subscriptions.retrieve(existing.stripeSubscriptionId).catch(() => null)
     if (tracked && isLive(toStatus(tracked.status))) {
-      await stripe().subscriptions.cancel(sub.id)
+      await stripe.subscriptions.cancel(sub.id)
       return
     }
   }
@@ -144,8 +146,8 @@ export async function syncSubscription(subscriptionId: string): Promise<void> {
   // A live subscription whose card cannot be checked is treated as rejected rather than let through.
   if (live && (!pm || !isCardAllowed(card))) {
     const reason = card ? rejectionReason(card as Stripe.PaymentMethod.Card) : 'Only Visa debit or prepaid cards are accepted.'
-    await stripe().subscriptions.cancel(sub.id)
-    if (pm) await stripe().paymentMethods.detach(pm.id).catch(() => undefined)
+    await stripe.subscriptions.cancel(sub.id)
+    if (pm) await stripe.paymentMethods.detach(pm.id).catch(() => undefined)
     next = { status: 'rejected', rejectionReason: reason, cancelAtPeriodEnd: false }
   } else if (status === 'canceled' && existing?.status === 'rejected' && existing.stripeSubscriptionId === sub.id) {
     return
@@ -196,8 +198,9 @@ async function notifyMembership(userId: string, status: string, rejection: strin
 
 async function customerFor(user: SessionUser, existing: string | undefined): Promise<string> {
   if (existing) return existing
+  const stripe = await getStripe()
   // A stable per-user key makes concurrent first checkouts converge on one Stripe customer.
-  const customer = await stripe().customers.create(
+  const customer = await stripe.customers.create(
     {
       email: user.email,
       name: user.name,
@@ -209,8 +212,15 @@ async function customerFor(user: SessionUser, existing: string | undefined): Pro
   return customer.id
 }
 
-/** Starts an embedded Checkout session. The free month is honoured by deferring the first charge. */
-export async function createCheckout(user: SessionUser, planId: unknown): Promise<{ clientSecret: string; sessionId: string }> {
+/** Validates the member and returns everything the official checkout action needs to create a session. */
+export type CheckoutContext = {
+  plan: (typeof PLANS)[PlanId]
+  customer: string
+  remainingDays: number
+  idempotencyKey: string
+}
+
+export async function prepareCheckout(user: SessionUser, planId: unknown): Promise<CheckoutContext> {
   if (!isStoreConfigured()) throw new HttpError(503, 'The database is not configured yet.')
   assertLiveCheckout()
   if (!isPlanId(planId)) throw new HttpError(400, 'Choose the monthly or yearly plan.')
@@ -228,42 +238,14 @@ export async function createCheckout(user: SessionUser, planId: unknown): Promis
 
   // Double submits within the same minute reuse one session instead of creating two.
   const idempotencyKey = `checkout:${user.id}:${plan.id}:${remainingDays}:${Math.floor(Date.now() / 60_000)}`
-  const session = await stripe().checkout.sessions.create(
-    {
-      ui_mode: 'embedded_page',
-      redirect_on_completion: 'never',
-      mode: 'subscription',
-      customer,
-      client_reference_id: user.id,
-      allowed_payment_method_types: ['card'],
-      payment_method_collection: 'always',
-      line_items: [
-        {
-          quantity: 1,
-          price_data: {
-            currency: 'usd',
-            unit_amount: plan.amountCents,
-            recurring: { interval: plan.interval },
-            product_data: { name: `Dream Galaxy EST ${plan.label}` },
-          },
-        },
-      ],
-      subscription_data: {
-        metadata: { userId: user.id, plan: plan.id },
-        // Stripe needs at least two days of trial; a shorter remainder is billed straight away.
-        ...(remainingDays >= 2 ? { trial_period_days: remainingDays } : {}),
-      },
-    },
-    { idempotencyKey },
-  )
-  if (!session.client_secret) throw new HttpError(502, 'Could not start checkout.')
-  return { clientSecret: session.client_secret, sessionId: session.id }
+  return { plan, customer, remainingDays, idempotencyKey }
 }
 
 /** Reconciles a finished Checkout session for the signed-in user (used when the webhook is slow or absent). */
 export async function syncCheckoutSession(user: SessionUser, sessionId: unknown): Promise<void> {
   if (typeof sessionId !== 'string' || !/^cs_[A-Za-z0-9_]+$/.test(sessionId)) throw new HttpError(400, 'Invalid checkout session.')
-  const session = await stripe().checkout.sessions.retrieve(sessionId)
+  const stripe = await getStripe()
+  const session = await stripe.checkout.sessions.retrieve(sessionId)
   if (session.client_reference_id !== user.id) throw new HttpError(403, 'That checkout does not belong to you.')
   const subId = typeof session.subscription === 'string' ? session.subscription : session.subscription?.id
   if (subId) await syncSubscription(subId)
@@ -273,6 +255,7 @@ export async function setCancelAtPeriodEnd(user: SessionUser, cancel: boolean): 
   const data = (await store().collection('subscriptions').doc(user.id).get()).data()
   const subId = data?.stripeSubscriptionId
   if (typeof subId !== 'string') throw new HttpError(404, 'No subscription found.')
-  await stripe().subscriptions.update(subId, { cancel_at_period_end: cancel })
+  const stripe = await getStripe()
+  await stripe.subscriptions.update(subId, { cancel_at_period_end: cancel })
   await syncSubscription(subId)
 }

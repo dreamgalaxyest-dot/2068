@@ -4,7 +4,7 @@ import { parsePositiveCents } from '@/lib/fintech/money'
 import { MAX_DEPOSIT_CENTS, MIN_DEPOSIT_CENTS } from '@/lib/fintech/policy'
 import { ensureProfile } from '@/lib/fintech/profiles'
 import { WALLET_DEPOSIT_KIND } from '@/lib/fintech/stripe-events'
-import { isStripeConfigured, stripe } from '@/lib/stripe'
+import { getStripe, isStripeConfigured } from '@/lib/stripe-runtime'
 
 export const dynamic = 'force-dynamic'
 
@@ -19,7 +19,8 @@ export async function POST(request: Request) {
     await ensureProfile(user)
 
     const origin = new URL(request.url).origin
-    const session = await stripe().checkout.sessions.create({
+    const stripe = await getStripe()
+    const session = await stripe.checkout.sessions.create({
       mode: 'payment',
       client_reference_id: user.id,
       customer_email: user.email,

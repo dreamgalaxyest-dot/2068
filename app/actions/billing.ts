@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { createCheckout, setCancelAtPeriodEnd, syncCheckoutSession } from '@/lib/billing'
+import { setCancelAtPeriodEnd } from '@/lib/billing'
 import { refreshIdentity, startIdentityCheck } from '@/lib/kyc'
 import { linkPayoutAccount, unlinkPayoutAccount } from '@/lib/payouts'
 import { HttpError, requireUser } from '@/lib/session'
@@ -16,24 +16,6 @@ function fail(error: unknown): { error: string } {
 }
 
 const refresh = () => revalidatePath('/billing')
-
-export async function startCheckoutAction(plan: string): Promise<{ clientSecret: string; sessionId: string } | { error: string }> {
-  try {
-    return await createCheckout(await requireUser(), plan)
-  } catch (error) {
-    return fail(error)
-  }
-}
-
-export async function finishCheckoutAction(sessionId: string): Promise<BillingState> {
-  try {
-    await syncCheckoutSession(await requireUser(), sessionId)
-    refresh()
-    return { ok: true }
-  } catch (error) {
-    return fail(error)
-  }
-}
 
 export async function cancelSubscriptionAction(cancel: boolean): Promise<BillingState> {
   try {

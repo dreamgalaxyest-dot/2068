@@ -1,7 +1,7 @@
 import 'server-only'
 import type Stripe from 'stripe'
 import { store, isStoreConfigured } from '@/lib/db/doc-store'
-import { stripe } from '@/lib/stripe'
+import { getStripe } from '@/lib/stripe-runtime'
 import { HttpError, type SessionUser } from '@/lib/session'
 
 type KycStatus = 'none' | 'pending' | 'verified'
@@ -27,7 +27,8 @@ export async function startIdentityCheck(user: SessionUser, returnUrl: string): 
   const ref = store().collection('users').doc(user.id)
   if ((await ref.get()).data()?.kycStatus === 'verified') throw new HttpError(409, 'Your identity is already verified.')
   try {
-    const session = await stripe().identity.verificationSessions.create({
+    const stripe = await getStripe()
+    const session = await stripe.identity.verificationSessions.create({
       type: 'id_number',
       metadata: { userId: user.id },
       provided_details: { email: user.email },
@@ -56,6 +57,7 @@ export async function applyIdentitySession(session: Stripe.Identity.Verification
 export async function refreshIdentity(user: SessionUser): Promise<void> {
   const sessionId = (await store().collection('users').doc(user.id).get()).data()?.kycSessionId
   if (typeof sessionId !== 'string') return
-  const session = await stripe().identity.verificationSessions.retrieve(sessionId)
+  const stripe = await getStripe()
+  const session = await stripe.identity.verificationSessions.retrieve(sessionId)
   await applyIdentitySession(session)
 }

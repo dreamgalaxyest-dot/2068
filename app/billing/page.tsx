@@ -11,7 +11,7 @@ import { getBilling, type Billing } from '@/lib/billing'
 import { getKycStatus, refreshIdentity } from '@/lib/kyc'
 import { getPayoutAccount, isPayPalConfigured } from '@/lib/payouts'
 import { getSessionUser } from '@/lib/session'
-import { isStripeConfigured } from '@/lib/stripe'
+import { isStripeConfigured, liveCheckoutProblem } from '@/lib/stripe-runtime'
 import { cn } from '@/lib/utils'
 
 export const metadata: Metadata = { title: 'Billing & payouts' }
@@ -97,12 +97,13 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
   ])
   const trialEnded = membership?.membershipStatus === 'EXPIRED' && membership.freeTrialExpired
   const fanMode = membership?.membershipStatus === 'FAN_MODE'
+  const stripeProblem = liveCheckoutProblem()
 
-  if (!billing || !isStripeConfigured()) {
+  if (!billing || stripeProblem) {
     return (
       <div className="mx-auto flex max-w-2xl flex-col gap-6">
         {trialEnded ? <TrialLockoutGate /> : null}
-        <EmptyState title="Billing is unavailable" description="Payments are not configured for this deployment yet." />
+        <EmptyState title="Billing is unavailable" description={stripeProblem ?? 'Payments are not configured for this deployment yet.'} />
       </div>
     )
   }
