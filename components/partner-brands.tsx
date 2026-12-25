@@ -1,6 +1,16 @@
 const BRANDS = [
-  { name: 'Bragging Rights', short: 'BR', image: '/images/bragging-rights-logo.jpg' },
-  { name: 'Clout Books', short: 'CB', image: '/images/clout-books-logo.jpg' },
+  {
+    name: 'Bragging Rights',
+    short: 'BR',
+    image: '/images/bragging-rights-logo.jpg',
+    tagline: 'A Dream Galaxy Est Platform',
+  },
+  {
+    name: 'Clout Books',
+    short: 'CB',
+    image: '/images/clout-books-logo.jpg',
+    tagline: 'A Dream Galaxy Est Franchise',
+  },
 ]
 
 export function PartnerBrands() {
@@ -21,7 +31,7 @@ export function PartnerBrands() {
             <span className="font-display text-lg leading-tight font-bold tracking-[0.18em] text-foreground uppercase">
               {brand.name} <span className="text-accent">({brand.short})</span>
             </span>
-            <span className="text-xs tracking-wide text-muted-foreground">A Dream Galaxy Est Platform</span>
+            <span className="text-xs tracking-wide text-muted-foreground">{brand.tagline}</span>
           </span>
         </li>
       ))}

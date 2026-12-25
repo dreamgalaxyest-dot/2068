@@ -9,6 +9,7 @@ import { QueueProvider } from '@/components/queue-provider'
 import { SpaceBackdrop } from '@/components/space-backdrop'
 import { getMembership } from '@/lib/access'
 import { getWalletView } from '@/lib/arena/wallet-view'
+import { PresenceHeartbeat } from '@/components/presence-heartbeat'
 import { getQueueSnapshot } from '@/lib/queue'
 import { getStaffRoles } from '@/lib/roles'
 import { getSessionUser } from '@/lib/session'
@@ -70,7 +71,7 @@ export default async function RootLayout({
           <AppShell
             staff={staff}
             membershipStatus={membershipStatus}
-            walletCents={wallet?.availableCents ?? null}
+            walletCents={wallet?.cloutbucksCents ?? null}
             viewer={
               viewer
                 ? { tag: viewer.tag, rating: viewer.totalPoints, tier: viewer.tier, mode: viewer.mode, avatar: viewer.avatar }
@@ -81,6 +82,7 @@ export default async function RootLayout({
           </AppShell>
         </QueueProvider>
         <FloatingDock />
+        {viewer ? <PresenceHeartbeat /> : null}
         <PwaProvider />
         <Script src="https://js.stripe.com/v3/buy-button.js" strategy="afterInteractive" />
         {/* The analytics script is only served on Vercel; skip it on other hosts so it does not 404. */}

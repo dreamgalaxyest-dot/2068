@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { PageHeader, Panel, EmptyState } from '@/components/panel'
 import { MatchmakingQueue } from '@/components/matchmaking-queue'
 import { MatchmakingHub } from '@/components/matchmaking-hub'
+import { PresenceRadar } from '@/components/presence-radar'
 import { getArenaTier, listChallenges } from '@/lib/arena/challenges'
 import { MatchHistory } from '@/components/rank-widgets'
 import { RankBadge } from '@/components/rank-badge'
@@ -34,6 +35,11 @@ export default async function MatchmakingPage({ searchParams }: { searchParams: 
       </Panel>
       <div className="grid gap-6 xl:grid-cols-3">
         <Panel title="Find a match" className="xl:col-span-2">
+          {viewer ? (
+            <div className="mb-4">
+              <PresenceRadar />
+            </div>
+          ) : null}
           <MatchmakingQueue />
         </Panel>
         <Panel title="Top players">

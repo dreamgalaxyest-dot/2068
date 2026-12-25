@@ -66,8 +66,8 @@ function isActive(pathname: string, href: string) {
   return href === '/' ? pathname === '/' : pathname.startsWith(href)
 }
 
-function formatUsd(cents: number) {
-  return (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+function formatCloutBucks(cents: number) {
+  return `${(cents / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} CB`
 }
 
 function MoreMenu({ items, pathname, signedIn }: { items: NavItem[]; pathname: string; signedIn: boolean }) {
@@ -188,12 +188,12 @@ export function CosmicHeader({
           {viewer ? (
             <Link
               href="/wallet"
-              title="Wallet balance (a $25.00 minimum is required to play)"
+              title="CloutBucks balance"
               className="flex h-9 items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-3 text-xs font-semibold text-gold tabular-nums transition-colors hover:bg-gold/20"
             >
               <Wallet className="size-3.5" aria-hidden="true" />
-              {formatUsd(walletCents ?? 0)}
-              <span className="sr-only">wallet balance</span>
+              {formatCloutBucks(walletCents ?? 0)}
+              <span className="sr-only">CloutBucks balance</span>
             </Link>
           ) : null}
 

@@ -34,10 +34,20 @@ export type LinkHealth = {
 
 export type CameraFacing = 'user' | 'environment'
 
+/**
+ * What the broadcast captures:
+ * - screen: the shared screen with microphone audio, no camera video
+ * - screen_facecam: the shared screen plus the selfie camera
+ * - camera: the selfie camera
+ * - camera_at_screen: the rear camera pointed at a TV or monitor, for consoles and phones that cannot share a screen
+ */
+export type CaptureSource = 'screen' | 'screen_facecam' | 'camera' | 'camera_at_screen'
+
 export type GoLiveOptions = {
   /** Skip the screen-share prompt and broadcast the camera only (mobile browsers cannot capture the screen). */
   cameraOnly?: boolean
   facing?: CameraFacing
+  source?: CaptureSource
 }
 
 export type RemoteFeed = { screen?: MediaStream; camera?: MediaStream }
@@ -215,14 +225,15 @@ export class LiveSession {
 
   async goLive(options: GoLiveOptions = {}) {
     if (!this.isCompetitor || this.state.live || this.state.goingLive) return
-    const facing = options.facing ?? this.state.facing
+    const source: CaptureSource = options.source ?? (options.cameraOnly || !supportsScreenShare() ? 'camera' : 'screen_facecam')
+    const facing = options.facing ?? (source === 'camera_at_screen' ? 'environment' : source === 'camera' || source === 'screen_facecam' ? 'user' : this.state.facing)
     this.set({ goingLive: true, error: undefined, notice: undefined, facing })
     const q = preset(this.state.quality)
 
     // getDisplayMedia needs the click's user activation, so it must run before any other await.
-    const wantsScreen = !options.cameraOnly && supportsScreenShare()
+    const wantsScreen = (source === 'screen' || source === 'screen_facecam') && supportsScreenShare()
     const screen = wantsScreen ? await this.captureScreen(q) : null
-    const camera = await this.openCamera(facing, q)
+    const camera = await this.openCamera(facing, q, source !== 'screen')
 
     if (!screen && !camera) {
       this.set({ goingLive: false, notice: 'Allow camera, microphone, or screen access to go live.' })
@@ -239,7 +250,11 @@ export class LiveSession {
       screenOn: !!screen,
       live: true,
       goingLive: false,
-      notice: !camera ? 'Camera and mic unavailable. Broadcasting screen only.' : !screen ? 'Screen share skipped. Broadcasting webcam only.' : undefined,
+      notice: !camera
+        ? 'Camera and mic unavailable. Broadcasting screen only.'
+        : !screen && wantsScreen
+          ? 'Screen share skipped. Broadcasting webcam only.'
+          : undefined,
     })
     this.links.forEach((link) => this.attachLocal(link))
     await this.publishStreamKind()
@@ -253,7 +268,10 @@ export class LiveSession {
     void this.publishStreamKind()
   }
 
-  private openCamera(facing: CameraFacing, q: QualityPreset) {
+  private openCamera(facing: CameraFacing, q: QualityPreset, withVideo = true) {
+    if (!withVideo) {
+      return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => null)
+    }
     const video: MediaTrackConstraints = {
       facingMode: { ideal: facing },
       width: { ideal: Math.min(q.width, 1280) },
@@ -383,6 +401,35 @@ export class LiveSession {
       this.detachTrack(track)
     })
     this.set({ localScreen: undefined, screenOn: false })
+    void this.publishStreamKind()
+    if (this.state.live) void this.revertToCamera()
+  }
+
+  /** After screen sharing ends mid-broadcast, put the camera back on stage so viewers never see a black feed. */
+  private async revertToCamera() {
+    const existing = this.state.localCamera
+    if (existing?.getVideoTracks().length) {
+      this.set({ notice: 'Screen sharing stopped. Back to your camera.' })
+      return
+    }
+    const q = preset(this.state.quality)
+    const video = await navigator.mediaDevices
+      .getUserMedia({
+        video: { facingMode: { ideal: this.state.facing }, width: { ideal: Math.min(q.width, 1280) }, height: { ideal: Math.min(q.height, 720) }, frameRate: { ideal: 30 } },
+      })
+      .then((s) => s.getVideoTracks()[0] ?? null)
+      .catch(() => null)
+    if (!video || !this.state.live) {
+      video?.stop()
+      this.set({ notice: 'Screen sharing stopped and no camera is available.' })
+      return
+    }
+    video.contentHint = 'motion'
+    video.enabled = this.state.cameraOn
+    const stream = existing ?? new MediaStream()
+    stream.addTrack(video)
+    this.set({ localCamera: new MediaStream(stream.getTracks()), notice: 'Screen sharing stopped. Back to your camera.' })
+    this.links.forEach((link) => this.attachLocal(link))
     void this.publishStreamKind()
   }
 

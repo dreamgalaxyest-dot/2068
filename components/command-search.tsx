@@ -4,14 +4,22 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
-import { Gamepad2, Radio, Search, Swords, Trophy, UserRound, Video } from 'lucide-react'
+import { Gamepad2, Radio, Search, Swords, Trophy, UserRound, Users, Video } from 'lucide-react'
 import type { SearchHit } from '@/app/api/search/route'
 import { LiveBadge } from '@/components/live-badge'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { RankBadge } from '@/components/rank-badge'
 import { cn } from '@/lib/utils'
 
-type Entry = { id: string; title: string; subtitle?: string; href: string; icon: typeof Search; player?: SearchHit['player'] }
+type Entry = {
+  id: string
+  title: string
+  subtitle?: string
+  href: string
+  icon: typeof Search
+  player?: SearchHit['player']
+  squad?: SearchHit['squad']
+}
 
 const QUICK_LINKS: Entry[] = [
   { id: 'quick-matchmaking', title: 'Matchmaking', subtitle: 'Queue for a ranked match', href: '/matchmaking', icon: Swords },
@@ -22,6 +30,7 @@ const QUICK_LINKS: Entry[] = [
 
 const KIND_META: Record<SearchHit['kind'], { label: string; icon: typeof Search }> = {
   player: { label: 'Players', icon: UserRound },
+  squad: { label: 'Squads', icon: Users },
   match: { label: 'Live matches', icon: Radio },
   lobby: { label: 'Lobbies', icon: Gamepad2 },
 }
@@ -81,12 +90,22 @@ export function CommandSearch() {
   const sections = useMemo(() => {
     if (!searching) return [{ label: 'Quick jumps', entries: QUICK_LINKS }]
     const hits = data?.hits ?? []
-    return (['player', 'match', 'lobby'] as const)
+    return (['player', 'squad', 'match', 'lobby'] as const)
       .map((kind) => ({
         label: KIND_META[kind].label,
         entries: hits
           .filter((h) => h.kind === kind)
-          .map((h): Entry => ({ id: h.id, title: h.title, subtitle: h.subtitle, href: h.href, icon: KIND_META[kind].icon, player: h.player })),
+          .map(
+            (h): Entry => ({
+              id: h.id,
+              title: h.title,
+              subtitle: h.subtitle,
+              href: h.href,
+              icon: KIND_META[kind].icon,
+              player: h.player,
+              squad: h.squad,
+            }),
+          ),
       }))
       .filter((s) => s.entries.length > 0)
   }, [searching, data])
@@ -132,7 +151,7 @@ export function CommandSearch() {
         className="flex h-10 items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:w-full sm:max-w-md"
       >
         <Search className="size-4 shrink-0" aria-hidden="true" />
-        <span className="hidden flex-1 truncate text-left sm:block">Search players, live matches, lobbies</span>
+        <span className="hidden flex-1 truncate text-left sm:block">Search players, squads, live matches, lobbies</span>
         <kbd className="ml-auto hidden rounded-md border border-white/15 bg-black/30 px-1.5 py-0.5 font-mono text-[11px] sm:block">⌘K</kbd>
         <span className="sr-only sm:hidden">Search (Command K)</span>
       </button>
@@ -161,8 +180,8 @@ export function CommandSearch() {
                     aria-expanded="true"
                     aria-controls={listId}
                     aria-activedescendant={flat[activeIndex] ? `${listId}-${flat[activeIndex].id}` : undefined}
-                    aria-label="Search players, live matches and lobbies"
-                    placeholder="Search players, live matches, lobbies"
+                    aria-label="Search players, squads, live matches and lobbies"
+                    placeholder="Search players, squads, matches, lobbies"
                     autoComplete="off"
                     className="h-14 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
                   />
@@ -224,8 +243,44 @@ export function CommandSearch() {
                                 <span className="truncate text-sm font-medium">{entry.title}</span>
                                 {entry.player ? <RankBadge tier={entry.player.tier} className="shrink-0 text-[10px]" /> : null}
                               </span>
-                              {entry.subtitle ? <span className="block truncate text-xs text-muted-foreground">{entry.subtitle}</span> : null}
+                              {entry.squad ? (
+                                <>
+                                  <span className="block truncate text-xs text-muted-foreground">
+                                    [{entry.squad.tag}] · {entry.squad.memberCount}/{entry.squad.maxSize} members · Captain {entry.squad.captain}
+                                  </span>
+                                  <span className="block truncate text-xs text-muted-foreground">
+                                    {entry.squad.tier} · {entry.squad.wins}W / {entry.squad.losses}L
+                                  </span>
+                                </>
+                              ) : entry.subtitle ? (
+                                <span className="block truncate text-xs text-muted-foreground">{entry.subtitle}</span>
+                              ) : null}
                             </span>
+                            {entry.squad ? (
+                              <span className="flex shrink-0 gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    go(entry)
+                                  }}
+                                  className="rounded-full border border-white/15 px-2.5 py-1 text-[11px] font-semibold hover:bg-white/10 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                                >
+                                  View
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation()
+                                    close()
+                                    router.push(`/squads?q=${encodeURIComponent(entry.title)}#join`)
+                                  }}
+                                  className="rounded-full bg-primary px-2.5 py-1 text-[11px] font-semibold text-primary-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+                                >
+                                  {entry.squad.open ? 'Request to join' : 'Challenge'}
+                                </button>
+                              </span>
+                            ) : null}
                             {entry.player?.live ? (
                               <button
                                 type="button"
@@ -246,7 +301,7 @@ export function CommandSearch() {
                     </div>
                   ))}
                   {searching && !isLoading && flat.length === 0 ? (
-                    <p className="px-3 py-8 text-center text-sm text-muted-foreground">{`No players, matches or lobbies match "${debounced}".`}</p>
+                    <p className="px-3 py-8 text-center text-sm text-muted-foreground">{`No players, squads, matches or lobbies match "${debounced}".`}</p>
                   ) : null}
                   {searching && isLoading && flat.length === 0 ? (
                     <p role="status" className="px-3 py-8 text-center text-sm text-muted-foreground">

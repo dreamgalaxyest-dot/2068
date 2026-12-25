@@ -9,6 +9,7 @@ import { PlayerAvatar } from '@/components/player-avatar'
 import { RankBadge } from '@/components/rank-badge'
 import { buttonVariants } from '@/components/ui/button'
 import { getSessionUser } from '@/lib/session'
+import { listHeldChampionships } from '@/lib/social/awards'
 import { friendState } from '@/lib/social/friends'
 import { getPublicProfile } from '@/lib/social/players'
 import { AWARD_BY_KEY } from '@/lib/trophies'
@@ -34,6 +35,8 @@ export default async function PublicProfilePage({ params }: Props) {
   const viewer = await getSessionUser()
   const isSelf = viewer?.id === profile.userId
   const state = viewer && !isSelf ? await friendState(viewer.id, profile.userId) : null
+  const held = await listHeldChampionships(profile.userId)
+  const awardNames = [...new Set([...held.map((h) => h.awardKey), ...profile.awards.map((a) => a.key)])].map((key) => AWARD_BY_KEY[key].name)
 
   const stats: [string, string][] = [
     ['Wins', String(profile.wins)],
@@ -101,11 +104,11 @@ export default async function PublicProfilePage({ params }: Props) {
       </Panel>
 
       <Panel title="Awards" description="Earned trophies and plaques.">
-        {profile.awards.length ? (
+        {awardNames.length ? (
           <ul className="flex flex-wrap gap-3">
-            {profile.awards.map((a) => (
-              <li key={a.key} className="rounded-xl border border-gold/30 bg-gold/10 px-3 py-2 text-sm font-medium text-gold">
-                {AWARD_BY_KEY[a.key].name}
+            {awardNames.map((name) => (
+              <li key={name} className="rounded-xl border border-gold/30 bg-gold/10 px-3 py-2 text-sm font-medium text-gold">
+                {name}
               </li>
             ))}
           </ul>

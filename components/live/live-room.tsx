@@ -9,6 +9,7 @@ import { BroadcastControls } from './broadcast-controls'
 import { FeedTile } from './feed-tile'
 import { HealthPanel, ViewerCount } from './health-panel'
 import { JoinPanel } from './join-panel'
+import { LiveChatPanel } from './live-chat-panel'
 import { ParticipantsList } from './participants-list'
 
 function StageGlow({ live }: { live: boolean }) {
@@ -154,6 +155,7 @@ export function LiveRoom({
         <ViewerCount count={state.viewerCount} />
         <HealthPanel state={state} nameFor={nameFor} />
         <ParticipantsList self={state.self} peers={state.peers} />
+        <LiveChatPanel roomId={matchId} signedIn={signedIn} />
       </aside>
     </div>
   )

@@ -5,6 +5,27 @@ export type LiveInfo = { userId: string; roomId: string; viewers: number; href: 
 
 const FRESH_SECONDS = 45
 
+/** Looks up a linked (Twitch, Kick, YouTube, TikTok) stream by its public key. Returns null for any other id. */
+export async function findExternalStream(streamKey: string) {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(streamKey)) return null
+  try {
+    const { rows } = await pool.query<{ url: string; status: string; name: string }>(
+      `select s.external_stream_url as url, s.status, coalesce(p.username, u.name, 'A player') as name
+       from live_streams s
+       join "user" u on u.id = s.broadcaster_id
+       left join user_profiles p on p.user_id = s.broadcaster_id
+       where s.stream_key = $1 and s.stream_mode = 'external' and s.external_stream_url is not null
+       limit 1`,
+      [streamKey],
+    )
+    const row = rows[0]
+    return row ? { url: row.url, live: row.status === 'live', broadcaster: row.name } : null
+  } catch (error) {
+    console.error('[social] external stream lookup failed', error)
+    return null
+  }
+}
+
 /**
  * Everyone who is broadcasting right now, keyed by user id. A player counts as live when they are a competitor
  * in a match room with an active stream (recent heartbeat), or hold a live solo stream.

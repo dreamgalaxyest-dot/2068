@@ -23,6 +23,10 @@ export type Squad = {
   leaderId: string
   members: SquadMember[]
   createdAt: string
+  tag: string
+  tier: string
+  wins: number
+  losses: number
 }
 
 export type RequestStatus = 'pending' | 'accepted' | 'declined'
@@ -74,6 +78,10 @@ function fromDoc(id: string, d: DocumentData): Squad {
     leaderId: String(d.leaderId ?? ''),
     members: Array.isArray(d.members) ? d.members.map(parseMember) : [],
     createdAt: d.createdAt?.toDate?.().toISOString() ?? '',
+    tag: String(d.tag ?? '').slice(0, 6) || String(d.name ?? '').replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase(),
+    tier: String(d.tier ?? 'Bronze'),
+    wins: Math.max(0, Number(d.wins ?? 0) || 0),
+    losses: Math.max(0, Number(d.losses ?? 0) || 0),
   }
 }
 
@@ -91,13 +99,24 @@ function requestFromDoc(id: string, d: DocumentData): SquadRequest {
   }
 }
 
-export async function listSquads(category?: string, limit = 60): Promise<Squad[]> {
+export async function listSquads(category?: string, limit = 60, search?: string): Promise<Squad[]> {
   if (!isStoreConfigured()) return []
   try {
     let query: Query = store().collection('squads')
     if (category) query = query.where('category', '==', category)
-    const snap = await query.limit(limit).get()
-    return snap.docs.map((d) => fromDoc(d.id, d.data())).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    const needle = search?.trim().toLowerCase().slice(0, 40)
+    const snap = await query.limit(needle ? 300 : limit).get()
+    const squads = snap.docs.map((d) => fromDoc(d.id, d.data())).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    if (!needle) return squads
+    return squads
+      .filter(
+        (s) =>
+          s.name.toLowerCase().includes(needle) ||
+          s.tag.toLowerCase().includes(needle) ||
+          s.description.toLowerCase().includes(needle) ||
+          s.members.some((m) => m.userName.toLowerCase().includes(needle) || m.gamertag.toLowerCase().includes(needle)),
+      )
+      .slice(0, limit)
   } catch (error) {
     console.error('[squads] list failed', error)
     return []
