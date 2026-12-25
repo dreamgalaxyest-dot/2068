@@ -3,7 +3,7 @@
 import { useCallback, useState } from 'react'
 import { LogOut } from 'lucide-react'
 import { useLiveSession } from '@/hooks/use-live-session'
-import { supportsScreenShare } from '@/lib/live/live-session'
+import { CosmicBackdrop } from './cosmic-arena'
 import { LiveStage } from './live-stage'
 import { BroadcastControls } from './broadcast-controls'
 import { FeedTile } from './feed-tile'
@@ -11,16 +11,6 @@ import { HealthPanel, ViewerCount } from './health-panel'
 import { JoinPanel } from './join-panel'
 import { LiveChatPanel } from './live-chat-panel'
 import { ParticipantsList } from './participants-list'
-
-function StageGlow({ live }: { live: boolean }) {
-  return (
-    <div
-      aria-hidden="true"
-      data-live={live}
-      className="stage-glow pointer-events-none absolute inset-0 -z-10"
-    />
-  )
-}
 
 export function LiveRoom({
   matchId,
@@ -46,7 +36,7 @@ export function LiveRoom({
   if (state.phase !== 'joined' || !state.self) {
     return (
       <div className="relative isolate">
-        <StageGlow live={false} />
+        <CosmicBackdrop />
         <JoinPanel
           defaultName={defaultName}
           signInHref={`/sign-in?next=${encodeURIComponent(`/live/${matchId}`)}`}
@@ -70,27 +60,25 @@ export function LiveRoom({
 
   return (
     <div className="relative isolate grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <StageGlow live={anyLive} />
+      <CosmicBackdrop className={anyLive ? '' : 'opacity-80'} />
       <div className="flex min-w-0 flex-col gap-4">
         {isCompetitor ? (
           <>
             <FeedTile
               name={`${state.self.displayName} (you)`}
-              screen={state.localScreen}
               camera={state.localCamera}
               live={state.live}
               micMuted={state.live && !state.micOn}
               local
               playbackMuted
-              emptyLabel={state.goingLive ? 'Pick a screen or window to share…' : 'Press Go Live to share your screen and webcam.'}
+              emptyLabel={state.goingLive ? 'Starting your camera…' : 'Press Go Live to broadcast your camera.'}
             />
             <BroadcastControls
               state={state}
-              onGoLive={() => void session.goLive({ cameraOnly: !supportsScreenShare() })}
+              onGoLive={() => void session.goLive()}
               onEnd={() => session.endLive()}
               onToggleMic={() => session.toggleMic()}
               onToggleCamera={() => session.toggleCamera()}
-              onToggleScreen={() => void session.toggleScreen()}
               onQuality={(id) => session.setQuality(id)}
               onLeave={() => session.leave()}
             />

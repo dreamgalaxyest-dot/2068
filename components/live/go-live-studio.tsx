@@ -1,67 +1,27 @@
 'use client'
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
-import { Camera, Check, Copy, Gamepad2, Link2, MonitorUp, Radio, ScanFace, Server, Tv } from 'lucide-react'
+import { Gamepad2, Link2, Radio } from 'lucide-react'
 import { useLiveSession } from '@/hooks/use-live-session'
-import { supportsScreenShare, type CaptureSource } from '@/lib/live/live-session'
+import { ArenaBadges, CosmicBackdrop, DgGlowLogo } from './cosmic-arena'
 import { LiveStage } from './live-stage'
 
-type Ingest = { server: string; key: string; whip: string | null }
-
-const SOURCES: { id: CaptureSource; label: string; hint: string; needsScreen: boolean; Icon: typeof Camera }[] = [
-  { id: 'screen', label: 'Game screen', hint: 'Share a screen or window with your mic', needsScreen: true, Icon: MonitorUp },
-  { id: 'screen_facecam', label: 'Screen + facecam', hint: 'Screen with your selfie camera on top', needsScreen: true, Icon: ScanFace },
-  { id: 'camera', label: 'Camera', hint: 'Front camera and mic', needsScreen: false, Icon: Camera },
-  { id: 'camera_at_screen', label: 'Camera at TV or monitor', hint: 'Point the rear camera at a console screen', needsScreen: false, Icon: Tv },
-]
-
-/** Browser capabilities never change during a session, so there is nothing to subscribe to. */
-const subscribeNever = () => () => {}
-
-function CopyField({ label, value }: { label: string; value: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <div className="flex flex-col gap-1 text-left">
-      <span className="text-xs font-semibold text-zinc-300">{label}</span>
-      <div className="flex items-center gap-2 rounded-lg bg-black/50 px-3 py-2">
-        <code className="min-w-0 flex-1 truncate text-xs text-white">{value}</code>
-        <button
-          type="button"
-          aria-label={`Copy ${label}`}
-          onClick={() => {
-            void navigator.clipboard?.writeText(value).then(() => {
-              setCopied(true)
-              setTimeout(() => setCopied(false), 1500)
-            })
-          }}
-          className="flex size-8 shrink-0 items-center justify-center rounded-md text-white hover:bg-white/10"
-        >
-          {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />}
-        </button>
-      </div>
-    </div>
-  )
-}
+type Panel = 'native' | 'external'
 
 /**
- * Standalone Go Live. It reuses the same `LiveSession` as in-match broadcasting, in a solo room keyed to
- * the account, so no match is needed. The seat is claimed on load so Go Live is a single click and the
- * screen picker still runs inside the user's gesture.
+ * Standalone Go Live. "Go Live" reuses the same `LiveSession` as in-match broadcasting in a solo room keyed
+ * to the account; "Go Live Game Share" announces the broadcaster's Twitch channel (mobile Stream Games,
+ * console, or OBS) and plays it inside DG's frame next to DG's own chat.
  */
 export function GoLiveStudio({ roomId, userName }: { roomId: string; userName: string | null }) {
   const { session, state } = useLiveSession(roomId)
-  const canShare = useSyncExternalStore<boolean | null>(subscribeNever, supportsScreenShare, () => null)
-  const [showIngest, setShowIngest] = useState(false)
-  const [ingest, setIngest] = useState<Ingest | null>(null)
-  const [ingestError, setIngestError] = useState<string | null>(null)
-  const [ingestLoading, setIngestLoading] = useState(false)
-  const [mode, setMode] = useState<'native' | 'external'>('native')
-  const [source, setSource] = useState<CaptureSource | null>(null)
-  const [externalUrl, setExternalUrl] = useState('')
-  const [externalBusy, setExternalBusy] = useState(false)
-  const [externalError, setExternalError] = useState<string | null>(null)
-  const [externalLive, setExternalLive] = useState<string | null>(null)
+  const [mode, setMode] = useState<Panel>('native')
+  const [gameShareOpen, setGameShareOpen] = useState(false)
+  const [channel, setChannel] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [liveHref, setLiveHref] = useState<string | null>(null)
 
   useEffect(() => {
     if (!userName) return
@@ -69,72 +29,53 @@ export function GoLiveStudio({ roomId, userName }: { roomId: string; userName: s
     return () => clearTimeout(timer)
   }, [session, userName])
 
-  async function loadIngest() {
-    setShowIngest((v) => !v)
-    if (ingest || ingestLoading) return
-    setIngestLoading(true)
-    setIngestError(null)
-    try {
-      const res = await fetch('/api/streams/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })
-      const data = await res.json().catch(() => ({}))
-      const rtmp: string | null | undefined = data?.ingest?.rtmp
-      const server: string | null | undefined = data?.ingest?.rtmpServer
-      if (!res.ok || !rtmp || !server) {
-        setIngestError(data?.error?.message ?? data?.error ?? 'Stream keys are not available right now.')
-      } else {
-        setIngest({ server, key: rtmp.slice(server.length + 1), whip: data.ingest.whip ?? null })
-      }
-    } catch {
-      setIngestError('Could not reach the streaming server. Try again shortly.')
-    } finally {
-      setIngestLoading(false)
-    }
-  }
-
-  async function announceExternal() {
-    setExternalBusy(true)
-    setExternalError(null)
+  async function announceGameShare() {
+    setBusy(true)
+    setError(null)
     try {
       const res = await fetch('/api/live/external', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ url: externalUrl }),
+        body: JSON.stringify({ channel }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) setExternalError(typeof data?.error === 'string' ? data.error : 'Could not announce your stream.')
-      else setExternalLive(data.href as string)
+      if (!res.ok) setError(typeof data?.error === 'string' ? data.error : 'Could not announce your stream.')
+      else setLiveHref(data.href as string)
     } catch {
-      setExternalError('Could not reach the server. Try again shortly.')
+      setError('Could not reach the server. Try again shortly.')
     } finally {
-      setExternalBusy(false)
+      setBusy(false)
     }
   }
 
-  async function endExternal() {
-    setExternalBusy(true)
+  async function endGameShare() {
+    setBusy(true)
     await fetch('/api/live/external', { method: 'DELETE' }).catch(() => {})
-    setExternalLive(null)
-    setExternalBusy(false)
+    setLiveHref(null)
+    setBusy(false)
   }
 
   if (state.live) return <LiveStage session={session} state={state} title="Your live broadcast" />
 
   const ready = state.phase === 'joined' && !state.goingLive
-  const busy = state.phase === 'joining' || state.goingLive
+  const connecting = state.phase === 'joining' || state.goingLive
   const shareHref = `/live/${roomId}`
+  const showGameShareForm = mode === 'external' || gameShareOpen
 
   return (
-    <main className="flex min-h-[calc(100dvh-4rem)] items-center justify-center bg-black px-4 py-8 text-white">
+    <main className="relative isolate flex min-h-[calc(100dvh-4rem)] items-center justify-center px-4 py-8 text-white">
+      <CosmicBackdrop />
       <section aria-label="Go live studio" className="flex w-full max-w-md flex-col items-center gap-4 text-center">
-        <span className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold">
+        <DgGlowLogo className="size-16" />
+        <span className="flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-bold backdrop-blur-md">
           <span className="size-2 rounded-full bg-zinc-400" aria-hidden />
           OFFLINE
         </span>
-        <Radio className="size-10 text-primary" aria-hidden />
         <h1 className="text-balance text-2xl font-bold">Go Live</h1>
         <p className="text-pretty text-sm text-zinc-300">
           Starting a stream takes over your whole screen, like a vertical live feed, until you tap End Stream.
         </p>
+        <ArenaBadges className="justify-center" />
 
         {!userName ? (
           <Link href="/sign-in?next=/go-live" className="flex h-12 w-full items-center justify-center rounded-full bg-primary text-sm font-bold text-primary-foreground">
@@ -164,68 +105,45 @@ export function GoLiveStudio({ roomId, userName }: { roomId: string; userName: s
             </div>
 
             {mode === 'native' ? (
-              <>
-                <fieldset className="flex flex-col gap-2 text-left">
-                  <legend className="mb-1 text-xs font-semibold text-zinc-300">What are you showing?</legend>
-                  {SOURCES.map(({ id, label, hint, needsScreen, Icon }) => {
-                    const unavailable = needsScreen && canShare === false
-                    const selected = (source ?? (canShare ? 'screen_facecam' : 'camera')) === id
-                    return (
-                      <label
-                        key={id}
-                        className={`flex cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2.5 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-white ${
-                          selected ? 'border-primary bg-primary/15' : 'border-white/15 bg-white/5'
-                        } ${unavailable ? 'cursor-not-allowed opacity-40' : ''}`}
-                      >
-                        <input
-                          type="radio"
-                          name="capture-source"
-                          value={id}
-                          checked={selected}
-                          disabled={unavailable}
-                          onChange={() => setSource(id)}
-                          className="sr-only"
-                        />
-                        <Icon className="size-5 shrink-0 text-primary" aria-hidden />
-                        <span className="flex min-w-0 flex-col">
-                          <span className="text-sm font-semibold">{label}</span>
-                          <span className="text-pretty text-xs text-zinc-300">{unavailable ? 'Not supported by this browser' : hint}</span>
-                        </span>
-                      </label>
-                    )
-                  })}
-                </fieldset>
-                {canShare === false ? (
-                  <p className="flex items-start gap-2 rounded-xl bg-white/10 px-3 py-2 text-left text-pretty text-xs text-zinc-200">
-                    <Gamepad2 className="mt-0.5 size-4 shrink-0" aria-hidden />
-                    Phone browsers cannot capture the screen. Aim the rear camera at your TV, or send gameplay with a stream key below.
-                  </p>
-                ) : null}
-                <button
-                  type="button"
-                  disabled={!ready}
-                  onClick={() => void session.goLive({ source: source ?? (canShare ? 'screen_facecam' : 'camera') })}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-primary-foreground focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-60"
-                >
-                  <Radio className="size-5" aria-hidden />
-                  Go Live
-                </button>
-              </>
-            ) : (
-              <div className="flex flex-col gap-3 rounded-2xl bg-white/5 p-3 text-left">
+              <button
+                type="button"
+                disabled={!ready}
+                onClick={() => void session.goLive()}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-bold text-primary-foreground focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-60"
+              >
+                <Radio className="size-5" aria-hidden />
+                Go Live
+              </button>
+            ) : null}
+
+            {mode === 'native' && !liveHref ? (
+              <button
+                type="button"
+                aria-expanded={gameShareOpen}
+                onClick={() => setGameShareOpen((open) => !open)}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-full border border-[#22d3ee]/60 bg-[#22d3ee]/10 px-6 text-sm font-bold text-[#22d3ee] backdrop-blur-md hover:bg-[#22d3ee]/20 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
+              >
+                <Gamepad2 className="size-5" aria-hidden />
+                Go Live Game Share
+              </button>
+            ) : null}
+
+            {showGameShareForm ? (
+              <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 text-left backdrop-blur-xl">
                 <p className="text-pretty text-xs text-zinc-300">
-                  Already streaming on Twitch, Kick, YouTube, or TikTok? Paste your link and viewers watch it here, inside DG, with our live chat.
+                  Stream gameplay from iPhone or Android with Twitch&apos;s Stream Games (optional FaceCam), from PS5 or Xbox with
+                  Twitch streaming, or from PC with OBS. Enter your Twitch channel and viewers watch it here with DG live chat.
                 </p>
-                {externalLive ? (
+                {liveHref ? (
                   <>
                     <p role="status" className="text-xs font-semibold text-emerald-300">You are live. Viewers watch at</p>
-                    <Link href={externalLive} className="break-all text-sm font-semibold text-white underline underline-offset-4">
-                      {externalLive}
+                    <Link href={liveHref} className="break-all text-sm font-semibold text-white underline underline-offset-4">
+                      {liveHref}
                     </Link>
                     <button
                       type="button"
-                      disabled={externalBusy}
-                      onClick={() => void endExternal()}
+                      disabled={busy}
+                      onClick={() => void endGameShare()}
                       className="flex h-11 items-center justify-center rounded-full bg-red-600 text-sm font-bold text-white focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-60"
                     >
                       End Stream
@@ -233,68 +151,44 @@ export function GoLiveStudio({ roomId, userName }: { roomId: string; userName: s
                   </>
                 ) : (
                   <>
-                    <label htmlFor="external-url" className="text-xs font-semibold text-zinc-300">Stream link</label>
+                    <label htmlFor="twitch-channel" className="text-xs font-semibold text-zinc-300">Twitch channel or link</label>
                     <input
-                      id="external-url"
-                      type="url"
+                      id="twitch-channel"
+                      type="text"
                       inputMode="url"
-                      value={externalUrl}
-                      onChange={(e) => setExternalUrl(e.target.value)}
-                      placeholder="https://twitch.tv/yourname"
+                      autoCapitalize="none"
+                      autoCorrect="off"
+                      value={channel}
+                      onChange={(e) => setChannel(e.target.value)}
+                      placeholder="yourname or twitch.tv/yourname"
                       className="h-11 rounded-lg bg-black/50 px-3 text-sm text-white placeholder:text-zinc-400 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
                     />
-                    {externalError ? <p role="alert" className="text-pretty text-xs text-amber-200">{externalError}</p> : null}
+                    {error ? <p role="alert" className="text-pretty text-xs text-amber-200">{error}</p> : null}
                     <button
                       type="button"
-                      disabled={externalBusy || !externalUrl.trim()}
-                      onClick={() => void announceExternal()}
+                      disabled={busy || !channel.trim()}
+                      onClick={() => void announceGameShare()}
                       className="flex h-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-bold text-primary-foreground focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-60"
                     >
-                      <Link2 className="size-5" aria-hidden />
-                      {externalBusy ? 'Announcing…' : 'Go Live with this link'}
+                      <Gamepad2 className="size-5" aria-hidden />
+                      {busy ? 'Announcing…' : 'Start Game Share'}
                     </button>
                   </>
                 )}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => void loadIngest()}
-              aria-expanded={showIngest}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-full border border-white/20 text-sm font-semibold text-white hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none"
-            >
-              <Server className="size-4" aria-hidden />
-              External stream key (RTMP)
-            </button>
-
-            {showIngest ? (
-              <div className="flex flex-col gap-3 rounded-2xl bg-white/5 p-3">
-                {ingestLoading ? <p role="status" className="text-xs text-zinc-300">Creating your stream key…</p> : null}
-                {ingestError ? <p role="alert" className="text-pretty text-xs text-amber-200">{ingestError}</p> : null}
-                {ingest ? (
-                  <>
-                    <p className="text-pretty text-left text-xs text-zinc-300">
-                      Paste these into OBS, Streamlabs, or your console&apos;s broadcast settings. Keep the key private.
-                    </p>
-                    <CopyField label="Server" value={ingest.server} />
-                    <CopyField label="Stream key" value={ingest.key} />
-                  </>
-                ) : null}
               </div>
             ) : null}
           </div>
         )}
 
-        {busy ? <p role="status" className="text-xs text-zinc-300">{state.goingLive ? 'Starting your stream…' : 'Connecting…'}</p> : null}
+        {connecting ? <p role="status" className="text-xs text-zinc-300">{state.goingLive ? 'Starting your stream…' : 'Connecting…'}</p> : null}
         {state.error ? <p role="alert" className="rounded-xl bg-red-950/80 px-3 py-2 text-pretty text-xs text-red-100">{state.error}</p> : null}
         {state.notice ? <p role="status" className="rounded-xl bg-amber-950/80 px-3 py-2 text-pretty text-xs text-amber-100">{state.notice}</p> : null}
 
         {userName ? (
           <p className="text-pretty text-xs text-zinc-300">
             Viewers watch at{' '}
-            <Link href={shareHref} className="font-semibold text-white underline underline-offset-4">
-              {shareHref}
+            <Link href={liveHref ?? shareHref} className="font-semibold text-white underline underline-offset-4">
+              {liveHref ?? shareHref}
             </Link>
           </p>
         ) : null}

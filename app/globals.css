@@ -597,3 +597,66 @@
     }
   }
 }
+
+/* Cosmic arena backdrop and frame around live broadcasts. */
+.cosmic-nebula {
+  background:
+    radial-gradient(38rem 26rem at 18% 12%, rgb(139 92 246 / 0.35), transparent 70%),
+    radial-gradient(34rem 24rem at 85% 80%, rgb(34 211 238 / 0.28), transparent 70%),
+    radial-gradient(26rem 18rem at 55% 50%, rgb(124 58 237 / 0.18), transparent 75%);
+  animation: cosmic-breathe 14s ease-in-out infinite alternate;
+}
+
+.cosmic-stars {
+  background-image:
+    radial-gradient(1.5px 1.5px at 20px 30px, #fff, transparent),
+    radial-gradient(1px 1px at 90px 120px, #bae6fd, transparent),
+    radial-gradient(1.5px 1.5px at 160px 60px, #ddd6fe, transparent),
+    radial-gradient(1px 1px at 230px 180px, #fff, transparent),
+    radial-gradient(1px 1px at 300px 90px, #a5f3fc, transparent);
+  background-size: 340px 220px;
+  opacity: 0.7;
+  animation: cosmic-drift 90s linear infinite;
+}
+
+.cosmic-stars-far {
+  background-size: 210px 150px;
+  opacity: 0.35;
+  animation-duration: 160s;
+  animation-direction: reverse;
+}
+
+.cosmic-frame {
+  border-radius: 2rem;
+  background: linear-gradient(160deg, #22d3ee, #8b5cf6 50%, #22d3ee);
+  box-shadow:
+    0 0 24px 2px rgb(34 211 238 / 0.35),
+    0 0 70px 8px rgb(139 92 246 / 0.3);
+}
+
+.cosmic-logo {
+  box-shadow: 0 0 18px 3px rgb(34 211 238 / 0.5), 0 0 44px 8px rgb(139 92 246 / 0.4);
+  animation: cosmic-pulse 3.2s ease-in-out infinite;
+}
+
+.cosmic-ticker {
+  text-shadow: 0 0 14px rgb(34 211 238 / 0.55);
+}
+
+@keyframes cosmic-drift {
+  to { background-position: 340px 220px; }
+}
+
+@keyframes cosmic-breathe {
+  from { opacity: 0.75; transform: scale(1); }
+  to { opacity: 1; transform: scale(1.06); }
+}
+
+@keyframes cosmic-pulse {
+  0%, 100% { box-shadow: 0 0 14px 2px rgb(34 211 238 / 0.4), 0 0 34px 6px rgb(139 92 246 / 0.3); }
+  50% { box-shadow: 0 0 26px 6px rgb(34 211 238 / 0.7), 0 0 60px 14px rgb(139 92 246 / 0.55); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cosmic-nebula, .cosmic-stars, .cosmic-logo { animation: none; }
+}
