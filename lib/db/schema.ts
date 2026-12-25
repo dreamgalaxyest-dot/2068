@@ -289,6 +289,7 @@ export const userProfiles = pgTable(
     skillVolatility: numeric('skill_volatility', { precision: 8, scale: 6 }).notNull().default('0.06'),
     rankTier: text('rank_tier').$type<ArenaRankTier>().notNull().default('Beggar'),
     isVerifiedCreator: boolean('is_verified_creator').notNull().default(false),
+    lastSeenAt: timestamp('last_seen_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

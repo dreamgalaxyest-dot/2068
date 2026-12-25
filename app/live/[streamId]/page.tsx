@@ -8,6 +8,9 @@ import { getMatch } from '@/lib/bracket'
 import { getEvent } from '@/lib/events'
 import { getLiveUser } from '@/lib/live/session-user'
 import { MATCH_ID_PATTERN } from '@/lib/live/types'
+import { ExternalLiveView } from '@/components/live/external-live-view'
+import { findExternalStream } from '@/lib/social/live'
+import { PLATFORM_LABELS, parseStreamUrl, sourceHref } from '@/lib/stream-embed'
 
 type Props = {
   params: Promise<{ streamId: string }>
@@ -33,6 +36,30 @@ export default async function LivePage({ params }: Props) {
 
   if (!MATCH_ID_PATTERN.test(streamId)) notFound()
   const user = await getLiveUser(await headers())
+
+  const external = await findExternalStream(streamId)
+  if (external) {
+    const parsed = parseStreamUrl(external.url)
+    if ('source' in parsed) {
+      return (
+        <div className="mx-auto flex max-w-7xl flex-col">
+          <PageHeader
+            eyebrow={`${PLATFORM_LABELS[parsed.source.platform]} · Linked stream`}
+            title={`${external.broadcaster} is live`}
+            description="Watch the stream here and chat with the DG community."
+          />
+          <ExternalLiveView
+            streamKey={streamId}
+            source={parsed.source}
+            href={sourceHref(parsed.source)}
+            signedIn={Boolean(user)}
+            live={external.live}
+          />
+        </div>
+      )
+    }
+  }
+
   const orbitThreadId = threadIdFromRoom(streamId)
   if (orbitThreadId) {
     if (!user) redirect(`/sign-in?next=/live/${streamId}`)

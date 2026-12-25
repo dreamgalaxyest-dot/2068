@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     if (typeof body.friendId === 'string') return { threadId: await openDm(user.id, body.friendId) }
     if (typeof body.name === 'string' && Array.isArray(body.memberIds)) {
       const ids = body.memberIds.filter((x): x is string => typeof x === 'string').slice(0, 20)
-      return { threadId: await createSquad(user.id, body.name, ids) }
+      return { threadId: await createSquad(user.id, body.name, ids, body.kind === 'group' ? 'group' : 'squad') }
     }
     throw new FintechError(400, 'Choose a friend or name a Squad Orbit.', 'invalid_input')
   }, { status: 201 })

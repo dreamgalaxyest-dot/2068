@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import useSWR, { mutate as globalMutate } from 'swr'
-import { Check, MessageCircle, Plus, Radio, Send, Swords, UserPlus, Users, X } from 'lucide-react'
+import { Check, MessageCircle, Plus, Radio, Send, Swords, UserPlus, Users, Video, X } from 'lucide-react'
 import { LiveBadge } from '@/components/live-badge'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { Button } from '@/components/ui/button'
@@ -236,21 +236,36 @@ function ChatList({
   run: (task: () => Promise<unknown>) => Promise<void>
 }) {
   const [creating, setCreating] = useState(false)
+  const [kind, setKind] = useState<'group' | 'squad'>('group')
   const [name, setName] = useState('')
   const [picked, setPicked] = useState<string[]>([])
 
   return (
     <div className="flex flex-col gap-3">
-      <Button variant="outline" size="sm" onClick={() => setCreating((v) => !v)} className="justify-start gap-2">
-        <Plus className="size-4" aria-hidden="true" /> New Squad Orbit
-      </Button>
+      <div className="grid grid-cols-2 gap-2">
+        {(['group', 'squad'] as const).map((k) => (
+          <Button
+            key={k}
+            variant="outline"
+            size="sm"
+            aria-pressed={creating && kind === k}
+            onClick={() => {
+              setCreating((v) => (kind === k ? !v : true))
+              setKind(k)
+            }}
+            className="justify-start gap-2"
+          >
+            <Plus className="size-4" aria-hidden="true" /> {k === 'group' ? 'New group' : 'New squad'}
+          </Button>
+        ))}
+      </div>
       {creating ? (
         <form
           className="flex flex-col gap-2 rounded-xl border border-white/10 p-3"
           onSubmit={(e) => {
             e.preventDefault()
             void run(async () => {
-              const { threadId } = await send('/api/orbit', { name, memberIds: picked })
+              const { threadId } = await send('/api/orbit', { name, memberIds: picked, kind })
               onCreated(threadId)
               setCreating(false)
               setName('')
@@ -259,7 +274,7 @@ function ChatList({
           }}
         >
           <label className="sr-only" htmlFor="squad-name">Squad name</label>
-          <input id="squad-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Squad name" maxLength={40} className="h-9 rounded-lg border border-border bg-background px-3 text-sm" />
+          <input id="squad-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'group' ? 'Group name' : 'Squad name'} maxLength={40} className="h-9 rounded-lg border border-border bg-background px-3 text-sm" />
           <div className="flex max-h-36 flex-col gap-1 overflow-y-auto">
             {friends.length === 0 ? <p className="text-xs text-muted-foreground">Add friends first.</p> : null}
             {friends.map((f) => (
@@ -285,7 +300,7 @@ function ChatList({
               aria-current={t.id === activeId ? 'true' : undefined}
               className={cn('flex w-full items-center gap-3 rounded-xl border border-white/5 p-2.5 text-left hover:bg-white/5', t.id === activeId && 'border-accent/50 bg-accent/10')}
             >
-              {t.kind === 'squad' ? (
+              {t.kind !== 'dm' ? (
                 <span className="flex size-9 items-center justify-center rounded-xl bg-primary/20"><Users className="size-4" aria-hidden="true" /></span>
               ) : (
                 <PlayerAvatar avatar={t.members.find((m) => m.tag === t.title)?.avatar ?? ''} tag={t.title} className="size-9 rounded-xl text-xs" />
@@ -350,9 +365,9 @@ function ChatPanel({
       <header className="flex flex-wrap items-center gap-2 border-b border-white/10 p-3">
         <h2 className="mr-auto truncate text-base font-semibold">{thread.title}</h2>
         {liveActive ? (
-          <Button size="sm" onClick={onLive} className="gap-2"><Radio className="size-4" aria-hidden="true" /> Join Orbit Live</Button>
+          <Button size="sm" onClick={onLive} className="gap-2"><Video className="size-4" aria-hidden="true" /> Join video call</Button>
         ) : (
-          <Button size="sm" variant="outline" onClick={() => void startLive()} className="gap-2"><Radio className="size-4" aria-hidden="true" /> Go Orbit Live</Button>
+          <Button size="sm" variant="outline" onClick={() => void startLive()} className="gap-2"><Video className="size-4" aria-hidden="true" /> Video call</Button>
         )}
         <Button size="sm" variant="outline" onClick={() => void run(() => send(key, { action: 'invite' })).then(() => mutate())} className="gap-2">
           <Swords className="size-4" aria-hidden="true" /> Invite to match

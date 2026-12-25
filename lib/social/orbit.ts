@@ -15,7 +15,7 @@ const MAX_BODY = 1000
 export type OrbitMember = { userId: string; tag: string; avatar: string }
 export type OrbitThread = {
   id: string
-  kind: 'dm' | 'squad'
+  kind: 'dm' | 'squad' | 'group'
   title: string
   members: OrbitMember[]
   liveActive: boolean
@@ -36,7 +36,7 @@ export async function assertMember(threadId: string, userId: string) {
 export async function listThreads(userId: string): Promise<OrbitThread[]> {
   const { rows } = await pool.query<{
     id: string
-    kind: 'dm' | 'squad'
+    kind: 'dm' | 'squad' | 'group'
     name: string | null
     live_active: boolean
     last_read_id: string
@@ -61,7 +61,7 @@ export async function listThreads(userId: string): Promise<OrbitThread[]> {
     return {
       id: r.id,
       kind: r.kind,
-      title: r.kind === 'squad' ? (r.name ?? 'Squad Orbit') : (others[0]?.tag ?? 'Friend'),
+      title: r.kind !== 'dm' ? (r.name ?? (r.kind === 'group' ? 'Group chat' : 'Squad Orbit')) : (others[0]?.tag ?? 'Friend'),
       members,
       liveActive: r.live_active,
       lastMessage: r.last_body ?? '',
@@ -84,7 +84,7 @@ export async function openDm(userId: string, friendId: string): Promise<string> 
   return createThread(userId, 'dm', null, [friendId])
 }
 
-export async function createSquad(userId: string, name: string, memberIds: string[]): Promise<string> {
+export async function createSquad(userId: string, name: string, memberIds: string[], kind: 'squad' | 'group' = 'squad'): Promise<string> {
   const clean = name.trim().slice(0, 40)
   if (clean.length < 2) throw new FintechError(400, 'Name your Squad Orbit.', 'invalid_input')
   const ids = [...new Set(memberIds)].filter((id) => id !== userId)
@@ -92,10 +92,10 @@ export async function createSquad(userId: string, name: string, memberIds: strin
   for (const id of ids) {
     if (!(await areFriends(userId, id))) throw new FintechError(403, 'You can only add friends to a Squad Orbit.', 'not_friends')
   }
-  return createThread(userId, 'squad', clean, ids)
+  return createThread(userId, kind, clean, ids)
 }
 
-async function createThread(userId: string, kind: 'dm' | 'squad', name: string | null, others: string[]) {
+async function createThread(userId: string, kind: OrbitThread['kind'], name: string | null, others: string[]) {
   const client = await pool.connect()
   try {
     await client.query('begin')
