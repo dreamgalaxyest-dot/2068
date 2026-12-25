@@ -6,6 +6,7 @@ import { TrialLockoutGate } from '@/components/billing/trial-lockout-gate'
 import { getMembership } from '@/lib/access'
 import { EmptyState, PageHeader, Panel } from '@/components/panel'
 import { PlanPicker } from '@/components/plan-picker'
+import { StripeBuyButtons } from '@/components/stripe-buy-buttons'
 import { buttonVariants } from '@/components/ui/button'
 import { getBilling, type Billing } from '@/lib/billing'
 import { getKycStatus, refreshIdentity } from '@/lib/kyc'
@@ -79,6 +80,7 @@ function SubscriptionSummary({ billing }: { billing: Billing }) {
           : 'Your free first month has ended. Pick a plan to keep backing and hosting matches.'}
       </p>
       <PlanPicker freeMonthActive={Boolean(freeEnd)} />
+      <StripeBuyButtons />
     </div>
   )
 }
