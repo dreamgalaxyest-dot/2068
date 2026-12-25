@@ -23,6 +23,10 @@ export type Squad = {
   leaderId: string
   members: SquadMember[]
   createdAt: string
+  tag: string
+  tier: string
+  wins: number
+  losses: number
 }
 
 export type RequestStatus = 'pending' | 'accepted' | 'declined'
@@ -74,6 +78,10 @@ function fromDoc(id: string, d: DocumentData): Squad {
     leaderId: String(d.leaderId ?? ''),
     members: Array.isArray(d.members) ? d.members.map(parseMember) : [],
     createdAt: d.createdAt?.toDate?.().toISOString() ?? '',
+    tag: String(d.tag ?? '').slice(0, 6) || String(d.name ?? '').replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase(),
+    tier: String(d.tier ?? 'Bronze'),
+    wins: Math.max(0, Number(d.wins ?? 0) || 0),
+    losses: Math.max(0, Number(d.losses ?? 0) || 0),
   }
 }
 
@@ -104,6 +112,7 @@ export async function listSquads(category?: string, limit = 60, search?: string)
       .filter(
         (s) =>
           s.name.toLowerCase().includes(needle) ||
+          s.tag.toLowerCase().includes(needle) ||
           s.description.toLowerCase().includes(needle) ||
           s.members.some((m) => m.userName.toLowerCase().includes(needle) || m.gamertag.toLowerCase().includes(needle)),
       )

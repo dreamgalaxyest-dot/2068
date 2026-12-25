@@ -402,6 +402,35 @@ export class LiveSession {
     })
     this.set({ localScreen: undefined, screenOn: false })
     void this.publishStreamKind()
+    if (this.state.live) void this.revertToCamera()
+  }
+
+  /** After screen sharing ends mid-broadcast, put the camera back on stage so viewers never see a black feed. */
+  private async revertToCamera() {
+    const existing = this.state.localCamera
+    if (existing?.getVideoTracks().length) {
+      this.set({ notice: 'Screen sharing stopped. Back to your camera.' })
+      return
+    }
+    const q = preset(this.state.quality)
+    const video = await navigator.mediaDevices
+      .getUserMedia({
+        video: { facingMode: { ideal: this.state.facing }, width: { ideal: Math.min(q.width, 1280) }, height: { ideal: Math.min(q.height, 720) }, frameRate: { ideal: 30 } },
+      })
+      .then((s) => s.getVideoTracks()[0] ?? null)
+      .catch(() => null)
+    if (!video || !this.state.live) {
+      video?.stop()
+      this.set({ notice: 'Screen sharing stopped and no camera is available.' })
+      return
+    }
+    video.contentHint = 'motion'
+    video.enabled = this.state.cameraOn
+    const stream = existing ?? new MediaStream()
+    stream.addTrack(video)
+    this.set({ localCamera: new MediaStream(stream.getTracks()), notice: 'Screen sharing stopped. Back to your camera.' })
+    this.links.forEach((link) => this.attachLocal(link))
+    void this.publishStreamKind()
   }
 
   private stopLocalTracks() {

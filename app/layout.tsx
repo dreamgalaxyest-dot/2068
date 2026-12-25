@@ -71,7 +71,7 @@ export default async function RootLayout({
           <AppShell
             staff={staff}
             membershipStatus={membershipStatus}
-            walletCents={wallet?.availableCents ?? null}
+            walletCents={wallet?.cloutbucksCents ?? null}
             viewer={
               viewer
                 ? { tag: viewer.tag, rating: viewer.totalPoints, tier: viewer.tier, mode: viewer.mode, avatar: viewer.avatar }

@@ -9,6 +9,7 @@ import type { LiveSession, LiveState } from '@/lib/live/live-session'
 import { ChatFeed } from './stream-hud'
 import { PlayerProfileSheet } from './player-profile-sheet'
 import { VideoSurface } from './video-surface'
+import { MovableFacecam } from './movable-facecam'
 
 const glass = 'bg-black/45 backdrop-blur-md text-white'
 const iconButton = `flex size-11 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-50 ${glass}`
@@ -81,11 +82,7 @@ export function LiveStage({
         className={`absolute inset-0 ${screen ? 'object-contain' : 'object-cover'} bg-black`}
       />
 
-      {screen && hasCamera ? (
-        <div className="absolute right-3 top-[calc(5.5rem+env(safe-area-inset-top))] z-10 aspect-[3/4] w-24 overflow-hidden rounded-2xl ring-2 ring-white/60">
-          <VideoSurface stream={camera} muted mirrored={mirrorCamera} label="Webcam preview" className="object-cover" />
-        </div>
-      ) : null}
+      {screen && hasCamera ? <MovableFacecam stream={camera} mirrored={mirrorCamera} /> : null}
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-3 bg-gradient-to-b from-black/60 to-transparent px-3 pb-10 pt-[calc(0.75rem+env(safe-area-inset-top))]">
         <div className="pointer-events-auto flex items-start gap-2">

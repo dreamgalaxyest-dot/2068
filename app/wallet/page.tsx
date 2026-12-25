@@ -1,5 +1,4 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Coins, Wallet } from 'lucide-react'
 import { PageHeader, Panel } from '@/components/panel'
@@ -11,7 +10,7 @@ import { getSessionUser } from '@/lib/session'
 export const metadata: Metadata = { title: 'Wallet' }
 export const dynamic = 'force-dynamic'
 
-const usd = (cents: number) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+const cb = (amount: number) => amount.toLocaleString('en-US', { maximumFractionDigits: 2 })
 const KIND_LABEL: Record<string, string> = {
   wager_lock: 'Wager escrowed',
   wager_refund: 'Wager refunded',
@@ -39,27 +38,19 @@ export default async function WalletPage() {
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
-      <PageHeader eyebrow="Funds" title="Wallet" description="Your cash balance and CloutBucks. Wagers are escrowed from both players when a match ticket locks." />
-      <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-2xl border border-gold/40 bg-gold/10 p-5">
-          <Wallet className="mb-2 size-5 text-gold" aria-hidden="true" />
-          <p className="text-xs text-muted-foreground">Available</p>
-          <p className="text-2xl font-semibold tabular-nums">{usd(wallet?.availableCents ?? 0)}</p>
+      <PageHeader eyebrow="Funds" title="Wallet" description="Your CloutBucks balance. Wagers are escrowed in CloutBucks from both players when a match ticket locks." />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-2xl border border-primary/40 bg-primary/10 p-5">
+          <Coins className="mb-2 size-5 text-primary" aria-hidden="true" />
+          <p className="text-xs text-muted-foreground">Available CloutBucks</p>
+          <p className="text-2xl font-semibold tabular-nums">{cb((wallet?.cloutbucksCents ?? 0) / 100)} CB</p>
         </div>
         <div className="rounded-2xl border border-border bg-card p-5">
           <Wallet className="mb-2 size-5 text-accent" aria-hidden="true" />
-          <p className="text-xs text-muted-foreground">In escrow</p>
-          <p className="text-2xl font-semibold tabular-nums">{usd(wallet?.escrowLockedCents ?? 0)}</p>
-        </div>
-        <div className="rounded-2xl border border-primary/40 bg-primary/10 p-5">
-          <Coins className="mb-2 size-5 text-primary" aria-hidden="true" />
-          <p className="text-xs text-muted-foreground">CloutBucks</p>
-          <p className="text-2xl font-semibold tabular-nums">{((wallet?.cloutbucksCents ?? 0) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} CB</p>
+          <p className="text-xs text-muted-foreground">Escrow wallet</p>
+          <p className="text-2xl font-semibold tabular-nums">{cb(wallet?.escrowCloutbucks ?? 0)} CB</p>
         </div>
       </div>
-      <p className="text-sm text-muted-foreground">
-        Add or withdraw cash from <Link href="/billing" className="text-accent underline">Billing</Link>.
-      </p>
       <Panel id="buy-cloutbucks" title="Buy CloutBucks" description="Top up your CloutBucks balance with a secure Stripe checkout.">
         <CloutBucksPurchase />
       </Panel>

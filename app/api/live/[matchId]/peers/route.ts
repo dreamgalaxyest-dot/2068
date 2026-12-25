@@ -12,7 +12,11 @@ import {
 import { getLiveUser } from '@/lib/live/session-user'
 import { MAX_COMPETITORS, MAX_SPECTATORS, PEER_STALE_SECONDS, type JoinResponse, type StreamKind } from '@/lib/live/types'
 
+import { assertMember, threadIdFromRoom } from '@/lib/social/orbit'
+
 export const dynamic = 'force-dynamic'
+
+const MAX_ORBIT_CALL = 8
 
 type Ctx = { params: Promise<{ matchId: string }> }
 
@@ -51,6 +55,14 @@ export async function POST(request: Request, { params }: Ctx) {
   const user = role === 'competitor' ? await getLiveUser(request.headers) : null
   if (role === 'competitor' && !user) return jsonError('Sign in to go live as a competitor', 401)
 
+  const orbitThread = threadIdFromRoom(matchId)
+  if (orbitThread) {
+    const user2 = user ?? (await getLiveUser(request.headers))
+    if (!user2) return jsonError('Sign in to join this Orbit call', 401)
+    const member = await assertMember(orbitThread, user2.id).then(() => true).catch(() => false)
+    if (!member) return jsonError('You are not part of this Orbit', 403)
+  }
+
   try {
     const db = getDb()
     if (user) {
@@ -72,7 +84,10 @@ export async function POST(request: Request, { params }: Ctx) {
 
     const existing = await listPeers(matchId)
     const sameRole = existing.filter((p) => p.role === role).length
-    if (role === 'competitor' && sameRole >= MAX_COMPETITORS) return jsonError('Both competitor slots are live', 409)
+    const competitorCap = orbitThread ? MAX_ORBIT_CALL : MAX_COMPETITORS
+    if (role === 'competitor' && sameRole >= competitorCap) {
+      return jsonError(orbitThread ? 'This call is full' : 'Both competitor slots are live', 409)
+    }
     if (role === 'spectator' && sameRole >= MAX_SPECTATORS) return jsonError('This stream is at viewer capacity', 409)
 
     const { peerId, secret } = createPeerCredentials()

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { listLounges } from '@/lib/lounges'
 import { listScheduledMatches } from '@/lib/scheduled-matches'
+import { listSquads } from '@/lib/squads'
 import { searchPlayers } from '@/lib/social/players'
 import type { Gamertag } from '@/lib/social/players'
 import type { RankTier } from '@/lib/data'
@@ -9,10 +10,22 @@ export const dynamic = 'force-dynamic'
 
 export type SearchHit = {
   id: string
-  kind: 'player' | 'match' | 'lobby'
+  kind: 'player' | 'match' | 'lobby' | 'squad'
   title: string
   subtitle: string
   href: string
+  squad?: {
+    id: string
+    name: string
+    tag: string
+    memberCount: number
+    maxSize: number
+    captain: string
+    tier: string
+    wins: number
+    losses: number
+    open: boolean
+  }
   player?: {
     avatar: string
     tier: RankTier
@@ -37,14 +50,37 @@ export async function GET(request: Request) {
   }
   if (q.length < 2) return NextResponse.json({ hits: [] satisfies SearchHit[] })
 
-  const [players, matches, lounges] = await Promise.all([
+  const [players, squads, matches, lounges] = await Promise.all([
     searchPlayers(q, { limit: 8 }),
+    listSquads(undefined, PER_GROUP, q).catch(() => []),
     listScheduledMatches(['crowdfunding', 'funded', 'live']).catch(() => []),
     listLounges().catch(() => []),
   ])
 
   const hits: SearchHit[] = [
     ...players.map(toPlayerHit),
+    ...squads.map((s) => {
+      const captain = s.members.find((m) => m.userId === s.leaderId)?.userName ?? s.members[0]?.userName ?? 'Unknown'
+      return {
+        id: `squad-${s.id}`,
+        kind: 'squad' as const,
+        title: s.name,
+        subtitle: `[${s.tag}] · ${s.members.length}/${s.maxSize} members`,
+        href: `/squads?q=${encodeURIComponent(s.name)}`,
+        squad: {
+          id: s.id,
+          name: s.name,
+          tag: s.tag,
+          memberCount: s.members.length,
+          maxSize: s.maxSize,
+          captain,
+          tier: s.tier,
+          wins: s.wins,
+          losses: s.losses,
+          open: s.open,
+        },
+      }
+    }),
     ...matches
       .filter((m) => `${m.title} ${m.game} ${m.hostName}`.toLowerCase().includes(q))
       .slice(0, PER_GROUP)
