@@ -201,7 +201,7 @@ export function CosmicHeader({
           {viewer ? (
             <SettingsMenu tag={viewer.tag} avatar={viewer.avatar} />
           ) : (
-            <Link href="/sign-in" className="neon-btn !min-h-9 !px-4 !text-xs">
+            <Link href="/sign-in" className="neon-btn !min-h-10 !px-4 !text-xs">
               Sign in
             </Link>
           )}

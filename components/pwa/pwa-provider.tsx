@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { Download, Share, SquarePlus, X } from 'lucide-react'
+import { DockItem } from '@/components/floating-dock'
 import { Modal } from '@/components/ui/modal'
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }> }
@@ -92,22 +93,35 @@ export function PwaProvider() {
 
   return (
     <>
-      <div
-        role="region"
-        aria-label="Install the Dream Galaxy app"
-        className="fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-white/15 bg-zinc-950/95 p-3 text-white shadow-2xl backdrop-blur-md"
-      >
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
-          <Download className="size-5" aria-hidden="true" />
-        </span>
-        <p className="min-w-0 flex-1 text-pretty text-sm leading-snug text-zinc-200">Install DG for full-screen play, no browser bars.</p>
-        <button type="button" onClick={install} className="h-10 shrink-0 rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground">
-          Install DG App
-        </button>
-        <button type="button" onClick={dismiss} aria-label="Dismiss install prompt" className="flex size-9 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10">
-          <X className="size-4" aria-hidden="true" />
-        </button>
-      </div>
+      <DockItem order={1}>
+        <div
+          role="region"
+          aria-label="Install the Dream Galaxy app"
+          className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-white/15 bg-zinc-950/95 p-3 text-white shadow-2xl backdrop-blur-md"
+        >
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground">
+            <Download className="size-5" aria-hidden="true" />
+          </span>
+          <p className="min-w-0 flex-1 basis-40 text-pretty text-sm leading-snug text-zinc-200">Install DG for full-screen play, no browser bars.</p>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={install}
+              className="h-11 shrink-0 rounded-full bg-primary px-5 text-sm font-bold whitespace-nowrap text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              Install DG App
+            </button>
+            <button
+              type="button"
+              onClick={dismiss}
+              aria-label="Dismiss install prompt"
+              className="flex size-11 shrink-0 items-center justify-center rounded-full text-zinc-300 hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+      </DockItem>
 
       <Modal
         open={iosHelp}

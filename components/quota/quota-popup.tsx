@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { Star, X } from 'lucide-react'
+import { DockItem } from '@/components/floating-dock'
 import { useActivityState } from '@/hooks/use-activity-state'
 import { useQuota } from '@/hooks/use-quota'
 import { QUOTA_TOTAL_CENTS, QUOTA_UNIQUE_PLAYERS } from '@/lib/tiers'
@@ -51,11 +52,12 @@ export function QuotaPopup() {
   const total = QUOTA_TOTAL_CENTS / 100
 
   return (
+    <DockItem order={2}>
     <aside
       role="status"
       aria-live="polite"
       aria-label="Daily backing reminder"
-      className="fixed inset-x-3 bottom-24 z-40 mx-auto flex max-w-md flex-col gap-3 rounded-2xl border border-primary/40 bg-card/95 p-4 shadow-xl backdrop-blur-md md:right-6 md:left-auto md:mx-0"
+      className="flex w-full flex-col gap-3 rounded-2xl border border-primary/40 bg-card/95 p-4 shadow-xl backdrop-blur-md"
     >
       <div className="flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
@@ -72,7 +74,7 @@ export function QuotaPopup() {
           type="button"
           onClick={snooze}
           aria-label="Remind me later"
-          className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="-mt-1 -mr-1 flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           <X className="size-4" aria-hidden />
         </button>
@@ -82,7 +84,7 @@ export function QuotaPopup() {
           <Link
             href="/matchmaking?higher=1"
             onClick={snooze}
-            className="flex h-10 flex-1 items-center justify-center rounded-lg bg-primary px-3 text-sm font-bold text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            className="flex h-11 min-w-40 flex-1 items-center justify-center rounded-lg bg-primary px-3 text-center text-sm font-bold text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             Back a higher-tier player
           </Link>
@@ -90,11 +92,12 @@ export function QuotaPopup() {
         <Link
           href="/crowdfund"
           onClick={snooze}
-          className="flex h-10 flex-1 items-center justify-center rounded-lg border border-border px-3 text-sm font-semibold hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="flex h-11 min-w-40 flex-1 items-center justify-center rounded-lg border border-border px-3 text-center text-sm font-semibold hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           Browse matches to back
         </Link>
       </div>
     </aside>
+    </DockItem>
   )
 }

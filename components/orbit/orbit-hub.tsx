@@ -190,7 +190,7 @@ function FriendsPanel({
             {lists.friends.map((c) => (
               <PersonRow key={c.userId} card={c}>
                 {c.liveHref ? (
-                  <Link href={c.liveHref} aria-label={`Watch ${c.tag} live`} title="Watch live" className="flex size-8 items-center justify-center rounded-lg text-destructive hover:bg-white/10">
+                  <Link href={c.liveHref} aria-label={`Watch ${c.tag} live`} title="Watch live" className="flex size-10 items-center justify-center rounded-lg text-destructive hover:bg-white/10">
                     <Radio className="size-4" aria-hidden="true" />
                   </Link>
                 ) : null}

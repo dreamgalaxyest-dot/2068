@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { Volume2, VolumeX } from 'lucide-react'
+import { DockItem } from '@/components/floating-dock'
 
 const THEME_SRC = '/dream-galaxy-theme.mp3'
 const THEME_VOLUME = 0.4
@@ -57,15 +58,17 @@ export function LoginThemePlayer() {
   }
 
   return (
-    <button
-      ref={buttonRef}
-      type="button"
-      onClick={toggle}
-      aria-pressed={playing}
-      aria-label={playing ? 'Mute Dream Galaxy theme' : 'Play Dream Galaxy theme'}
-      className="fixed right-4 bottom-4 z-50 flex size-11 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-lg transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-    >
-      {playing ? <Volume2 className="size-5" aria-hidden="true" /> : <VolumeX className="size-5" aria-hidden="true" />}
-    </button>
+    <DockItem order={3}>
+      <button
+        ref={buttonRef}
+        type="button"
+        onClick={toggle}
+        aria-pressed={playing}
+        aria-label={playing ? 'Mute Dream Galaxy theme' : 'Play Dream Galaxy theme'}
+        className="flex size-11 items-center justify-center rounded-full border border-border bg-card text-foreground shadow-lg transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        {playing ? <Volume2 className="size-5" aria-hidden="true" /> : <VolumeX className="size-5" aria-hidden="true" />}
+      </button>
+    </DockItem>
   )
 }

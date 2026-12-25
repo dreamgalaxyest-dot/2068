@@ -3,6 +3,7 @@ import type { Metadata, Viewport } from 'next'
 import { Chakra_Petch, Inter } from 'next/font/google'
 import Script from 'next/script'
 import { AppShell } from '@/components/app-shell'
+import { FloatingDock } from '@/components/floating-dock'
 import { PwaProvider } from '@/components/pwa/pwa-provider'
 import { QueueProvider } from '@/components/queue-provider'
 import { SpaceBackdrop } from '@/components/space-backdrop'
@@ -79,6 +80,7 @@ export default async function RootLayout({
             {children}
           </AppShell>
         </QueueProvider>
+        <FloatingDock />
         <PwaProvider />
         <Script src="https://js.stripe.com/v3/buy-button.js" strategy="afterInteractive" />
         {/* The analytics script is only served on Vercel; skip it on other hosts so it does not 404. */}
