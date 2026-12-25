@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 export type ShellViewer = { tag: string; rating: number; tier: RankTier; mode: PlayerMode; avatar: string }
 
 /** Routes a player with an expired free trial can still open: choosing a plan, help, and signing in. */
-const OPEN_WHEN_EXPIRED = ['/billing', '/help', '/support', '/onboarding', '/sign-in', '/admin/sign-in', '/sign-up', '/forgot-password', '/reset-password']
+const OPEN_WHEN_EXPIRED = ['/billing', '/help', '/support', '/terms', '/privacy', '/community-rules', '/onboarding', '/sign-in', '/admin/sign-in', '/sign-up', '/forgot-password', '/reset-password']
 
 /** Competitive pages Fan Mode cannot open. Watching, chat, rankings and backing stay available. */
 const FAN_MODE_LOCKED = ['/matchmaking', '/go-live', '/wallet', '/payouts']

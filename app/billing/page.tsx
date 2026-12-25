@@ -6,6 +6,7 @@ import { TrialLockoutGate } from '@/components/billing/trial-lockout-gate'
 import { getMembership } from '@/lib/access'
 import { EmptyState, PageHeader, Panel } from '@/components/panel'
 import { PlanPicker } from '@/components/plan-picker'
+import { PlatformPasses } from '@/components/stripe-buy-button'
 import { buttonVariants } from '@/components/ui/button'
 import { getBilling, type Billing } from '@/lib/billing'
 import { getKycStatus, refreshIdentity } from '@/lib/kyc'
@@ -101,9 +102,12 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
 
   if (!billing || stripeProblem) {
     return (
-      <div className="mx-auto flex max-w-2xl flex-col gap-6">
+      <div className="mx-auto flex max-w-4xl flex-col gap-6">
         {trialEnded ? <TrialLockoutGate /> : null}
         <EmptyState title="Billing is unavailable" description={stripeProblem ?? 'Payments are not configured for this deployment yet.'} />
+        <Panel id="passes" title="DG Platform Passes" description="Pick a 30-day or annual pass and check out securely with Stripe.">
+          <PlatformPasses />
+        </Panel>
       </div>
     )
   }
@@ -118,6 +122,10 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           <SubscriptionSummary billing={billing} />
         </Panel>
       </div>
+
+      <Panel id="passes" title="DG Platform Passes" description="Pick a 30-day or annual pass and check out securely with Stripe.">
+        <PlatformPasses />
+      </Panel>
 
       {fanMode ? (
         <Panel title="Fan Mode" description="You are spectating for free.">

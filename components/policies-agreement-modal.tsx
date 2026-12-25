@@ -89,7 +89,7 @@ export function PoliciesAgreementModal() {
           {doc.sections.map((s) => (
             <section key={s.heading}>
               <h3 className="text-sm font-semibold">{s.heading}</h3>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{s.body}</p>
+              <p className="mt-1 text-sm leading-relaxed whitespace-pre-line text-muted-foreground">{s.body}</p>
             </section>
           ))}
         </div>

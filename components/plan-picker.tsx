@@ -49,9 +49,9 @@ export function PlanPicker({ freeMonthActive }: { freeMonthActive: boolean }) {
               </p>
               <p className="mt-1 text-xs text-muted-foreground">{o.note}</p>
             </div>
-            <Button onClick={() => setPlanId(o.id)} className="px-4">
+            <button type="button" onClick={() => setPlanId(o.id)} className="ps-btn text-center">
               {freeMonthActive ? 'Subscribe, first charge after free month' : 'Subscribe'}
-            </Button>
+            </button>
           </div>
         ))}
       </div>

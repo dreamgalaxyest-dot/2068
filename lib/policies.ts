@@ -1,6 +1,8 @@
+import { TERMS_SECTIONS } from '@/lib/terms'
+
 /** Bump a version to make every user re-accept that document the next time they open the app. */
 export const POLICY_VERSIONS = {
-  terms: '2026-12-01',
+  terms: '2026-12-24',
   privacy: '2026-12-01',
   fairPlay: '2026-12-01',
 } as const
@@ -19,24 +21,7 @@ export const POLICY_DOCS: PolicyDoc[] = [
     key: 'terms',
     title: 'Terms of Service',
     authorizeLabel: 'I have read and authorize the Terms of Service',
-    sections: [
-      {
-        heading: '1. Your account',
-        body: 'You must be 18 or older, or the age of majority where you live. You are responsible for activity on your account and for keeping your password private. One person, one account.',
-      },
-      {
-        heading: '2. Competing and backing',
-        body: 'Dream Galaxy EST hosts skill-based competitions and crowdfunded matches. Backing a match supports the players and earns Backer Rating; it is not a wager and does not guarantee a return of any kind.',
-      },
-      {
-        heading: '3. Payments and refunds',
-        body: 'Pledges are held until a match is funded. If a match is cancelled by staff, every backer is refunded in full and any rating points earned from that match are reversed.',
-      },
-      {
-        heading: '4. Suspension and removal',
-        body: 'We may suspend or remove accounts that break these terms or the Fair-Play Rules. You can delete your own account at any time from Settings, subject to settling open matches and balances.',
-      },
-    ],
+    sections: TERMS_SECTIONS.map((s) => ({ heading: s.heading, body: s.paragraphs.join('\n\n') })),
   },
   {
     key: 'privacy',

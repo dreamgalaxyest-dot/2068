@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Coins, Wallet } from 'lucide-react'
 import { PageHeader, Panel } from '@/components/panel'
+import { CloutBucksPurchase } from '@/components/stripe-buy-button'
 import { getWalletView } from '@/lib/arena/wallet-view'
 import { pool } from '@/lib/db'
 import { getSessionUser } from '@/lib/session'
@@ -59,6 +60,9 @@ export default async function WalletPage() {
       <p className="text-sm text-muted-foreground">
         Add or withdraw cash from <Link href="/billing" className="text-accent underline">Billing</Link>.
       </p>
+      <Panel id="buy-cloutbucks" title="Buy CloutBucks" description="Top up your CloutBucks balance with a secure Stripe checkout.">
+        <CloutBucksPurchase />
+      </Panel>
       <Panel title="CloutBucks activity">
         {rows.length ? (
           <ul className="divide-y divide-white/5">

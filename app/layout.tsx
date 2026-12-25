@@ -1,6 +1,7 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
 import { Chakra_Petch, Inter } from 'next/font/google'
+import Script from 'next/script'
 import { AppShell } from '@/components/app-shell'
 import { PwaProvider } from '@/components/pwa/pwa-provider'
 import { QueueProvider } from '@/components/queue-provider'
@@ -79,6 +80,7 @@ export default async function RootLayout({
           </AppShell>
         </QueueProvider>
         <PwaProvider />
+        <Script src="https://js.stripe.com/v3/buy-button.js" strategy="afterInteractive" />
         {/* The analytics script is only served on Vercel; skip it on other hosts so it does not 404. */}
         {process.env.NODE_ENV === 'production' && process.env.VERCEL ? <Analytics /> : null}
       </body>
