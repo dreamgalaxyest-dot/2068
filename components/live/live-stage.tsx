@@ -2,14 +2,15 @@
 
 import { useCallback, useState } from 'react'
 import useSWR from 'swr'
-import { Eye, Mic, MicOff, Monitor, MonitorOff, RefreshCcw, Star, Video, VideoOff, X } from 'lucide-react'
+import { Eye, Mic, MicOff, RefreshCcw, Star, Video, VideoOff, X } from 'lucide-react'
 import { useImmersive } from '@/hooks/use-immersive'
 import { QUALITY_PRESETS } from '@/lib/live/types'
 import type { LiveSession, LiveState } from '@/lib/live/live-session'
+import type { RankTier } from '@/lib/data'
+import { ArenaHud, CosmicBackdrop, CosmicFrame } from './cosmic-arena'
 import { ChatFeed } from './stream-hud'
 import { PlayerProfileSheet } from './player-profile-sheet'
 import { VideoSurface } from './video-surface'
-import { MovableFacecam } from './movable-facecam'
 
 const glass = 'bg-black/45 backdrop-blur-md text-white'
 const iconButton = `flex size-11 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-50 ${glass}`
@@ -39,6 +40,9 @@ export function GalaxyWatermark() {
 const NO_EXTRA_CHAT: { id: number; user: string; text: string }[] = []
 const playerFetcher = (url: string) => fetch(url).then((r) => r.json() as Promise<{ found?: boolean; minCents?: number }>)
 
+const telemetryFetcher = (url: string) =>
+  fetch(url).then((r) => r.json() as Promise<{ tier?: RankTier; purseCents?: number; matchCount?: number }>)
+
 export function LiveStage({
   session,
   state,
@@ -59,10 +63,19 @@ export function LiveStage({
   const { data: target } = useSWR(backHandle ? `/api/players/${encodeURIComponent(backHandle)}` : null, playerFetcher)
   const minLabel = target?.found && target.minCents ? ` ($${(target.minCents / 100).toFixed(target.minCents % 100 === 0 ? 0 : 2)} min)` : ''
 
-  const screen = state.localScreen
+  const { data: telemetry } = useSWR('/api/live/telemetry', telemetryFetcher, { refreshInterval: 15000 })
+
+  const hudData = {
+    tier: telemetry?.tier,
+    purseCents: telemetry?.purseCents ?? 0,
+    matchCount: telemetry?.matchCount ?? 0,
+    viewers: state.viewerCount,
+    live: true,
+    modeLabel: 'Camera',
+  }
+
   const camera = state.localCamera
   const mirrorCamera = state.facing === 'user'
-  const main = screen ?? camera
   const hasCamera = !!camera?.getVideoTracks().length
 
   const end = () => session.endLive()
@@ -72,17 +85,18 @@ export function LiveStage({
       role="dialog"
       aria-modal="true"
       aria-label={title ?? 'Live broadcast'}
-      className="fixed inset-0 z-[60] h-dvh w-screen overflow-hidden bg-black text-white"
+      className="fixed inset-0 z-[60] isolate flex h-dvh w-screen items-center justify-center gap-6 overflow-hidden bg-[#040712] text-white md:px-6 md:py-12"
     >
+      <CosmicBackdrop />
+      <ArenaHud side="left" data={hudData} />
+      <CosmicFrame className="h-full md:w-auto">
       <VideoSurface
-        stream={main}
+        stream={camera}
         muted
-        mirrored={!screen && mirrorCamera}
+        mirrored={mirrorCamera}
         label="Your live broadcast"
-        className={`absolute inset-0 ${screen ? 'object-contain' : 'object-cover'} bg-black`}
+        className="absolute inset-0 bg-black object-cover"
       />
-
-      {screen && hasCamera ? <MovableFacecam stream={camera} mirrored={mirrorCamera} /> : null}
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-3 bg-gradient-to-b from-black/60 to-transparent px-3 pb-10 pt-[calc(0.75rem+env(safe-area-inset-top))]">
         <div className="pointer-events-auto flex items-start gap-2">
@@ -130,15 +144,6 @@ export function LiveStage({
           <button type="button" onClick={() => session.toggleCamera()} aria-pressed={!state.cameraOn} aria-label={state.cameraOn ? 'Turn camera off' : 'Turn camera on'} className={iconButton}>
             {state.cameraOn ? <Video className="size-5" aria-hidden /> : <VideoOff className="size-5 text-red-400" aria-hidden />}
           </button>
-          {screen ? (
-            <button type="button" onClick={() => void session.toggleScreen()} aria-label="Stop sharing screen" className={iconButton}>
-              <MonitorOff className="size-5" aria-hidden />
-            </button>
-          ) : (
-            <button type="button" onClick={() => void session.toggleScreen()} aria-label="Share screen" className={`${iconButton} hidden [@media(hover:hover)]:flex`}>
-              <Monitor className="size-5" aria-hidden />
-            </button>
-          )}
           <label className="sr-only" htmlFor="stage-quality">Stream quality</label>
           <select
             id="stage-quality"
@@ -174,6 +179,9 @@ export function LiveStage({
           ) : null}
         </div>
       </div>
+
+      </CosmicFrame>
+      <ArenaHud side="right" data={hudData} />
 
       <PlayerProfileSheet handle={profile} onClose={closeProfile} matchId={matchId} />
     </div>

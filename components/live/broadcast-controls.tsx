@@ -1,6 +1,6 @@
 'use client'
 
-import { LogOut, Mic, MicOff, MonitorUp, MonitorX, Video, VideoOff } from 'lucide-react'
+import { LogOut, Mic, MicOff, Video, VideoOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { LiveState } from '@/lib/live/live-session'
 import { QUALITY_PRESETS, type QualityPreset } from '@/lib/live/types'
@@ -111,7 +111,6 @@ export function BroadcastControls({
   onEnd,
   onToggleMic,
   onToggleCamera,
-  onToggleScreen,
   onQuality,
   onLeave,
 }: {
@@ -120,7 +119,6 @@ export function BroadcastControls({
   onEnd: () => void
   onToggleMic: () => void
   onToggleCamera: () => void
-  onToggleScreen: () => void
   onQuality: (id: QualityPreset['id']) => void
   onLeave: () => void
 }) {
@@ -150,14 +148,6 @@ export function BroadcastControls({
           label={state.cameraOn ? 'Turn webcam off' : 'Turn webcam on'}
           onIcon={<Video className="size-5" aria-hidden="true" />}
           offIcon={<VideoOff className="size-5" aria-hidden="true" />}
-        />
-        <ToggleButton
-          pressed={state.screenOn}
-          onClick={onToggleScreen}
-          disabled={!state.live}
-          label={state.screenOn ? 'Stop screen share' : 'Share screen'}
-          onIcon={<MonitorUp className="size-5" aria-hidden="true" />}
-          offIcon={<MonitorX className="size-5" aria-hidden="true" />}
         />
       </div>
       <div className="flex flex-wrap items-center gap-2">

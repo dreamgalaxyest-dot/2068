@@ -34,28 +34,12 @@ export type LinkHealth = {
 
 export type CameraFacing = 'user' | 'environment'
 
-/**
- * What the broadcast captures:
- * - screen: the shared screen with microphone audio, no camera video
- * - screen_facecam: the shared screen plus the selfie camera
- * - camera: the selfie camera
- * - camera_at_screen: the rear camera pointed at a TV or monitor, for consoles and phones that cannot share a screen
- */
-export type CaptureSource = 'screen' | 'screen_facecam' | 'camera' | 'camera_at_screen'
-
 export type GoLiveOptions = {
-  /** Skip the screen-share prompt and broadcast the camera only (mobile browsers cannot capture the screen). */
-  cameraOnly?: boolean
   facing?: CameraFacing
-  source?: CaptureSource
 }
 
+/** Gameplay is broadcast through Twitch (Go Live Game Share); the native broadcast only ever captures the camera. */
 export type RemoteFeed = { screen?: MediaStream; camera?: MediaStream }
-
-/** True when this browser can capture the screen. Mobile Chrome and Safari do not expose getDisplayMedia. */
-export function supportsScreenShare() {
-  return typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
-}
 
 export type LiveState = {
   phase: 'idle' | 'joining' | 'joined' | 'error'
@@ -70,12 +54,10 @@ export type LiveState = {
   goingLive: boolean
   micOn: boolean
   cameraOn: boolean
-  screenOn: boolean
   quality: QualityPreset['id']
   /** Which physical camera is capturing: the selfie camera ('user') or the outward one ('environment'). */
   facing: CameraFacing
   localCamera?: MediaStream
-  localScreen?: MediaStream
   remotes: Record<string, RemoteFeed>
   links: Record<string, LinkHealth>
 }
@@ -103,7 +85,6 @@ const INITIAL_STATE: LiveState = {
   goingLive: false,
   micOn: true,
   cameraOn: true,
-  screenOn: false,
   quality: 'high',
   facing: 'user',
   remotes: {},
@@ -225,53 +206,35 @@ export class LiveSession {
 
   async goLive(options: GoLiveOptions = {}) {
     if (!this.isCompetitor || this.state.live || this.state.goingLive) return
-    const source: CaptureSource = options.source ?? (options.cameraOnly || !supportsScreenShare() ? 'camera' : 'screen_facecam')
-    const facing = options.facing ?? (source === 'camera_at_screen' ? 'environment' : source === 'camera' || source === 'screen_facecam' ? 'user' : this.state.facing)
+    const facing = options.facing ?? 'user'
     this.set({ goingLive: true, error: undefined, notice: undefined, facing })
     const q = preset(this.state.quality)
 
-    // getDisplayMedia needs the click's user activation, so it must run before any other await.
-    const wantsScreen = (source === 'screen' || source === 'screen_facecam') && supportsScreenShare()
-    const screen = wantsScreen ? await this.captureScreen(q) : null
-    const camera = await this.openCamera(facing, q, source !== 'screen')
+    const camera = await this.openCamera(facing, q)
 
-    if (!screen && !camera) {
-      this.set({ goingLive: false, notice: 'Allow camera, microphone, or screen access to go live.' })
+    if (!camera) {
+      this.set({ goingLive: false, notice: 'Allow camera and microphone access to go live.' })
       return
     }
 
-    camera?.getVideoTracks().forEach((t) => (t.contentHint = 'motion'))
-    camera?.getAudioTracks().forEach((t) => (t.enabled = this.state.micOn))
-    camera?.getVideoTracks().forEach((t) => (t.enabled = this.state.cameraOn))
+    camera.getVideoTracks().forEach((t) => (t.contentHint = 'motion'))
+    camera.getAudioTracks().forEach((t) => (t.enabled = this.state.micOn))
+    camera.getVideoTracks().forEach((t) => (t.enabled = this.state.cameraOn))
 
-    this.set({
-      localCamera: camera ?? undefined,
-      localScreen: screen ?? undefined,
-      screenOn: !!screen,
-      live: true,
-      goingLive: false,
-      notice: !camera
-        ? 'Camera and mic unavailable. Broadcasting screen only.'
-        : !screen && wantsScreen
-          ? 'Screen share skipped. Broadcasting webcam only.'
-          : undefined,
-    })
+    this.set({ localCamera: camera, live: true, goingLive: false })
     this.links.forEach((link) => this.attachLocal(link))
     await this.publishStreamKind()
-    void this.patchSelf({ muted: !this.state.micOn || !camera?.getAudioTracks().length })
+    void this.patchSelf({ muted: !this.state.micOn || !camera.getAudioTracks().length })
   }
 
   endLive() {
     if (!this.state.live) return
     this.stopLocalTracks()
-    this.set({ live: false, screenOn: false, localCamera: undefined, localScreen: undefined })
+    this.set({ live: false, localCamera: undefined })
     void this.publishStreamKind()
   }
 
-  private openCamera(facing: CameraFacing, q: QualityPreset, withVideo = true) {
-    if (!withVideo) {
-      return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => null)
-    }
+  private openCamera(facing: CameraFacing, q: QualityPreset) {
     const video: MediaTrackConstraints = {
       facingMode: { ideal: facing },
       width: { ideal: Math.min(q.width, 1280) },
@@ -351,102 +314,25 @@ export class LiveSession {
     void this.publishStreamKind()
   }
 
-  async toggleScreen() {
-    if (!this.state.live) return
-    if (this.state.localScreen) {
-      this.stopScreen()
-      return
-    }
-    const screen = await this.captureScreen(preset(this.state.quality))
-    if (!screen) return
-    this.set({ localScreen: screen, screenOn: true })
-    this.links.forEach((link) => this.attachLocal(link))
-    void this.publishStreamKind()
-  }
-
   setQuality(id: QualityPreset['id']) {
     this.set({ quality: id })
     const q = preset(id)
-    this.state.localScreen
-      ?.getVideoTracks()
-      .forEach((t) => void t.applyConstraints({ width: { ideal: q.width }, height: { ideal: q.height }, frameRate: { ideal: q.frameRate } }).catch(() => {}))
     this.state.localCamera
       ?.getVideoTracks()
       .forEach((t) => void t.applyConstraints({ width: { ideal: Math.min(q.width, 1280) }, height: { ideal: Math.min(q.height, 720) } }).catch(() => {}))
     this.links.forEach((link) => void this.applyEncodings(link))
   }
 
-  private async captureScreen(q: QualityPreset) {
-    if (!navigator.mediaDevices?.getDisplayMedia) return null
-    try {
-      const screen = await navigator.mediaDevices.getDisplayMedia({
-        video: { width: { ideal: q.width }, height: { ideal: q.height }, frameRate: { ideal: q.frameRate } },
-        audio: true,
-      })
-      screen.getVideoTracks().forEach((t) => {
-        t.contentHint = 'motion'
-        t.addEventListener('ended', () => this.stopScreen(), { once: true })
-      })
-      return screen
-    } catch {
-      return null
-    }
-  }
-
-  private stopScreen() {
-    const screen = this.state.localScreen
-    if (!screen) return
-    screen.getTracks().forEach((track) => {
+  private stopLocalTracks() {
+    this.state.localCamera?.getTracks().forEach((track) => {
       track.stop()
       this.detachTrack(track)
     })
-    this.set({ localScreen: undefined, screenOn: false })
-    void this.publishStreamKind()
-    if (this.state.live) void this.revertToCamera()
-  }
-
-  /** After screen sharing ends mid-broadcast, put the camera back on stage so viewers never see a black feed. */
-  private async revertToCamera() {
-    const existing = this.state.localCamera
-    if (existing?.getVideoTracks().length) {
-      this.set({ notice: 'Screen sharing stopped. Back to your camera.' })
-      return
-    }
-    const q = preset(this.state.quality)
-    const video = await navigator.mediaDevices
-      .getUserMedia({
-        video: { facingMode: { ideal: this.state.facing }, width: { ideal: Math.min(q.width, 1280) }, height: { ideal: Math.min(q.height, 720) }, frameRate: { ideal: 30 } },
-      })
-      .then((s) => s.getVideoTracks()[0] ?? null)
-      .catch(() => null)
-    if (!video || !this.state.live) {
-      video?.stop()
-      this.set({ notice: 'Screen sharing stopped and no camera is available.' })
-      return
-    }
-    video.contentHint = 'motion'
-    video.enabled = this.state.cameraOn
-    const stream = existing ?? new MediaStream()
-    stream.addTrack(video)
-    this.set({ localCamera: new MediaStream(stream.getTracks()), notice: 'Screen sharing stopped. Back to your camera.' })
-    this.links.forEach((link) => this.attachLocal(link))
-    void this.publishStreamKind()
-  }
-
-  private stopLocalTracks() {
-    for (const stream of [this.state.localCamera, this.state.localScreen]) {
-      stream?.getTracks().forEach((track) => {
-        track.stop()
-        this.detachTrack(track)
-      })
-    }
   }
 
   private currentStreamKind(): StreamKind {
     if (!this.state.live) return 'none'
-    const screen = !!this.state.localScreen
-    const camera = !!this.state.localCamera?.getVideoTracks().length && this.state.cameraOn
-    return screen && camera ? 'screen+camera' : screen ? 'screen' : camera ? 'camera' : 'none'
+    return this.state.localCamera?.getVideoTracks().length && this.state.cameraOn ? 'camera' : 'none'
   }
 
   private publishStreamKind() {
@@ -551,13 +437,9 @@ export class LiveSession {
 
   private attachLocal(link: PeerLink) {
     const meta: StreamMeta = { streams: {} }
-    const sources: [MediaStream | undefined, 'screen' | 'camera'][] = [
-      [this.state.localScreen, 'screen'],
-      [this.state.localCamera, 'camera'],
-    ]
-    for (const [stream, kind] of sources) {
-      if (!stream) continue
-      meta.streams[stream.id] = kind
+    const stream = this.state.localCamera
+    if (stream) {
+      meta.streams[stream.id] = 'camera'
       for (const track of stream.getTracks()) {
         if (!link.senders.has(track)) link.senders.set(track, link.pc.addTrack(track, stream))
       }
@@ -577,13 +459,12 @@ export class LiveSession {
 
   private async applyEncodings(link: PeerLink) {
     const q = preset(this.state.quality)
-    const screenTracks = new Set(this.state.localScreen?.getVideoTracks())
     for (const [track, sender] of link.senders) {
       if (track.kind !== 'video') continue
       const params = sender.getParameters()
       if (!params.encodings?.length) continue
-      params.encodings[0].maxBitrate = (screenTracks.has(track) ? q.screenKbps : q.cameraKbps) * 1000
-      params.encodings[0].maxFramerate = screenTracks.has(track) ? q.frameRate : 30
+      params.encodings[0].maxBitrate = q.cameraKbps * 1000
+      params.encodings[0].maxFramerate = 30
       await sender.setParameters(params).catch(() => {})
     }
   }

@@ -1,28 +1,63 @@
 import 'server-only'
 import { pool } from '@/lib/db'
+import { tierForRating, type RankTier } from '@/lib/data'
+import { getPointTotals } from '@/lib/points'
+import { totalPoints } from '@/lib/progression'
 
 export type LiveInfo = { userId: string; roomId: string; viewers: number; href: string }
 
 const FRESH_SECONDS = 45
 
-/** Looks up a linked (Twitch, Kick, YouTube, TikTok) stream by its public key. Returns null for any other id. */
+/**
+ * Looks up a linked stream (Link a Stream, or a Go Live Game Share Twitch channel) by its public key.
+ * Returns null for any other id.
+ */
 export async function findExternalStream(streamKey: string) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(streamKey)) return null
   try {
-    const { rows } = await pool.query<{ url: string; status: string; name: string }>(
-      `select s.external_stream_url as url, s.status, coalesce(p.username, u.name, 'A player') as name
+    const { rows } = await pool.query<{ url: string; status: string; name: string; user_id: string; mode: string }>(
+      `select s.external_stream_url as url, s.status, s.broadcaster_id as user_id, s.stream_mode as mode,
+        coalesce(p.username, u.name, 'A player') as name
        from live_streams s
        join "user" u on u.id = s.broadcaster_id
        left join user_profiles p on p.user_id = s.broadcaster_id
-       where s.stream_key = $1 and s.stream_mode = 'external' and s.external_stream_url is not null
+       where s.stream_key = $1 and s.stream_mode in ('external', 'game_share') and s.external_stream_url is not null
        limit 1`,
       [streamKey],
     )
     const row = rows[0]
-    return row ? { url: row.url, live: row.status === 'live', broadcaster: row.name } : null
+    return row
+      ? { url: row.url, live: row.status === 'live', broadcaster: row.name, userId: row.user_id, gameShare: row.mode === 'game_share' }
+      : null
   } catch (error) {
     console.error('[social] external stream lookup failed', error)
     return null
+  }
+}
+
+export type ArenaTelemetry = { tier: RankTier; purseCents: number; matchCount: number }
+
+/** Broadcaster tier and the CloutBucks currently backing them in open or live matches, for the arena HUD. */
+export async function getArenaTelemetry(userId: string): Promise<ArenaTelemetry> {
+  const [totals, purse] = await Promise.all([
+    getPointTotals(userId),
+    pool
+      .query<{ cents: string; matches: string }>(
+        `select coalesce(sum(b.amount * 100), 0)::bigint as cents, count(distinct b.match_id)::bigint as matches
+         from arena_match_backers b join arena_matches m on m.id = b.match_id
+         where b.backed_user_id = $1 and m.status in ('open', 'live', 'verifying')`,
+        [userId],
+      )
+      .then((r) => r.rows[0])
+      .catch((error) => {
+        console.error('[social] telemetry purse failed', error)
+        return undefined
+      }),
+  ])
+  return {
+    tier: tierForRating(totalPoints(totals.srPoints, totals.brPoints)),
+    purseCents: Number(purse?.cents ?? 0),
+    matchCount: Number(purse?.matches ?? 0),
   }
 }
 

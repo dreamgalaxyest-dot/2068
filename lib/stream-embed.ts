@@ -98,6 +98,24 @@ export function parseStreamUrl(input: string): ParseResult {
   return { error: 'Supported platforms: Twitch, Kick, YouTube and TikTok.' }
 }
 
+/** Accepts a bare Twitch username, an @handle, or a twitch.tv channel link. Anything else is rejected. */
+export function parseTwitchChannel(input: string): ParseResult {
+  const trimmed = input.trim().replace(/^@/, '')
+  if (!trimmed || trimmed.length > 300) return { error: 'Enter your Twitch username or channel link.' }
+  if (TWITCH_CHANNEL.test(trimmed) && !TWITCH_RESERVED.has(trimmed.toLowerCase())) {
+    return { source: { platform: 'twitch', kind: 'channel', externalId: trimmed.toLowerCase() } }
+  }
+  const parsed = parseStreamUrl(trimmed)
+  if ('error' in parsed) return { error: 'Enter your Twitch username (for example dreamgalaxy) or twitch.tv/yourname.' }
+  if (parsed.source.platform !== 'twitch' || parsed.source.kind !== 'channel') {
+    return { error: 'Game Share streams through Twitch. Enter your Twitch channel.' }
+  }
+  return { source: { ...parsed.source, externalId: parsed.source.externalId.toLowerCase() } }
+}
+
+/** Production hosts allowed to frame the Twitch player. The current page host is always added by the caller. */
+export const TWITCH_PARENT_HOSTS = ['dreamgalaxyest.com', 'www.dreamgalaxyest.com'] as const
+
 export type EmbedOptions = { autoplay?: boolean; muted?: boolean }
 
 /** `parentHost` is the page hostname; Twitch refuses to render unless it matches. */
