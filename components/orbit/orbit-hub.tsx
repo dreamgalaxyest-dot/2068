@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import useSWR, { mutate as globalMutate } from 'swr'
-import { Check, MessageCircle, Plus, Radio, Send, Swords, UserPlus, Users, Video, X } from 'lucide-react'
+import { Check, MessageCircle, Phone, Plus, Radio, Send, Swords, UserPlus, Users, Video, X } from 'lucide-react'
 import { LiveBadge } from '@/components/live-badge'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { Button } from '@/components/ui/button'
@@ -365,9 +365,13 @@ function ChatPanel({
       <header className="flex flex-wrap items-center gap-2 border-b border-white/10 p-3">
         <h2 className="mr-auto truncate text-base font-semibold">{thread.title}</h2>
         {liveActive ? (
-          <Button size="sm" onClick={onLive} className="gap-2"><Video className="size-4" aria-hidden="true" /> Join video call</Button>
+          <Button size="sm" onClick={onLive} className="gap-2">
+            <Phone className="size-4" aria-hidden="true" /> {thread.kind === 'dm' ? 'Join call' : 'Join squad call'}
+          </Button>
         ) : (
-          <Button size="sm" variant="outline" onClick={() => void startLive()} className="gap-2"><Video className="size-4" aria-hidden="true" /> Video call</Button>
+          <Button size="sm" onClick={() => void startLive()} className="gap-2" aria-label={thread.kind === 'dm' ? 'Start a call' : 'Start a squad call'}>
+            <Phone className="size-4" aria-hidden="true" /> {thread.kind === 'dm' ? 'Call' : 'Call squad'}
+          </Button>
         )}
         <Button size="sm" variant="outline" onClick={() => void run(() => send(key, { action: 'invite' })).then(() => mutate())} className="gap-2">
           <Swords className="size-4" aria-hidden="true" /> Invite to match
