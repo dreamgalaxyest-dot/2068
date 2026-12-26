@@ -83,7 +83,7 @@ export default function CloutBucksEconomyHub({ userId }: { userId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "convert",
-          userId,
+          requestId: crypto.randomUUID().replace(/-/g, ""),
           direction,
           amount: convertAmount,
           rate: 1.0,
@@ -117,7 +117,7 @@ export default function CloutBucksEconomyHub({ userId }: { userId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "gift",
-          userId,
+          requestId: crypto.randomUUID().replace(/-/g, ""),
           recipientGamertag: recipientTag,
           amountCb: giftAmount,
           note: giftNote,

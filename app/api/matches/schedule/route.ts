@@ -1,124 +1,99 @@
-import { NextRequest, NextResponse } from "next/server";
-import { Pool } from "pg";
+import { NextRequest } from "next/server";
+import { pool } from "@/lib/db";
+import { FintechError } from "@/lib/fintech/errors";
+import { respond, readJson } from "@/lib/fintech/http";
+import { getSessionUser } from "@/lib/session";
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-});
+export const dynamic = "force-dynamic";
 
-export async function GET(req: NextRequest) {
-  try {
-    const { searchParams } = new URL(req.url);
-    const userId = searchParams.get("userId");
+export const DAILY_MATCH_CAP = 100;
+const SITE = "https://www.dreamgalaxyest.com";
 
-    const capacityRes = await pool.query(
-      `SELECT scheduled_date::text, booked_count, remaining_slots, is_maxed_out
-       FROM public.daily_match_capacity
-       WHERE scheduled_date >= CURRENT_DATE
-       ORDER BY scheduled_date ASC`
+// Share slug: short, URL-safe, derived from the match id so it is stable and unguessable enough for a link.
+const slugFor = (id: string) => id.replace(/-/g, "").slice(0, 10);
+
+/** Open days for the next two weeks (capacity view) and the signed-in user's hometown and SR. */
+export async function GET() {
+  return respond(async () => {
+    const user = await getSessionUser();
+    const capacity = await pool.query(
+      `SELECT scheduled_date::text AS scheduled_date, booked_count, remaining_slots, is_maxed_out
+       FROM daily_match_capacity ORDER BY scheduled_date ASC`,
     );
-
-    let profileInfo = null;
-    if (userId) {
-      const profRes = await pool.query(
-        `SELECT id, gamertag, hometown, sr_points, tier FROM public.profiles WHERE id = $1 LIMIT 1`,
-        [userId]
+    let profile = null;
+    if (user) {
+      const { rows } = await pool.query(
+        `SELECT user_id AS id, username AS gamertag, hometown, skill_rating AS sr_points, rank_tier AS tier
+         FROM user_profiles WHERE user_id = $1 LIMIT 1`,
+        [user.id],
       );
-      profileInfo = profRes.rows[0] || null;
+      profile = rows[0] ?? null;
     }
-
-    return NextResponse.json({
-      days: capacityRes.rows,
-      profile: profileInfo,
-    });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error.message || "Failed to load schedule availability" },
-      { status: 500 }
-    );
-  }
+    return { days: capacity.rows, profile, dailyCap: DAILY_MATCH_CAP };
+  });
 }
 
+/**
+ * Schedules one match for the signed-in player. A player may hold at most one scheduled match per ISO week,
+ * and a day stops accepting bookings at DAILY_MATCH_CAP. The day is checked and the slot is inserted under
+ * a per-day advisory lock, so concurrent bookings cannot overshoot the cap.
+ */
 export async function POST(req: NextRequest) {
-  const client = await pool.connect();
-  try {
-    const body = await req.json();
-    const {
-      player1Id,
-      gameTitle,
-      matchType = "1v1 Ranked Duel",
-      scheduledDate,
-      wagerCb = 0,
-      isPromoted = false,
-      promoPaymentProvider = null,
-    } = body;
+  return respond(async () => {
+    const user = await getSessionUser();
+    if (!user) throw new FintechError(401, "Sign in required.", "unauthenticated");
+    const body = await readJson(req);
 
-    if (!player1Id || !gameTitle || !scheduledDate) {
-      return NextResponse.json(
-        { error: "Player, game title, and scheduled date are required" },
-        { status: 400 }
-      );
+    const gameTitle = typeof body.gameTitle === "string" ? body.gameTitle.trim().slice(0, 80) : "";
+    const scheduledDate = typeof body.scheduledDate === "string" ? body.scheduledDate : "";
+    if (!gameTitle || !/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)) {
+      throw new FintechError(400, "Game title and a YYYY-MM-DD date are required.", "invalid_input");
     }
+    const day = new Date(`${scheduledDate}T00:00:00Z`);
+    if (Number.isNaN(day.getTime())) throw new FintechError(400, "Invalid date.", "invalid_input");
+    const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
+    if (day < today) throw new FintechError(400, "Pick today or a later date.", "invalid_input");
 
-    const wagerNum = Math.max(0, Number(wagerCb) || 0);
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      // One booking writer per day at a time, so the cap check and insert are one step.
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`match-day:${scheduledDate}`]);
 
-    await client.query("BEGIN");
-
-    if (wagerNum > 0) {
-      const walletRes = await client.query(
-        `SELECT cloutbucks_balance FROM public.wallets WHERE user_id = $1 FOR UPDATE`,
-        [player1Id]
+      // One match per player per ISO week (Monday-Sunday).
+      const weekClash = await client.query(
+        `SELECT 1 FROM match_schedule_slots
+         WHERE user_id = $1 AND date_trunc('week', scheduled_for::timestamp) = date_trunc('week', $2::timestamp)
+         LIMIT 1`,
+        [user.id, scheduledDate],
       );
-      const bal = Number(walletRes.rows[0]?.cloutbucks_balance || 0);
-      if (bal < wagerNum) {
-        throw new Error("Insufficient available CloutBucks (CB) balance for this wager");
+      if (weekClash.rowCount) throw new FintechError(409, "You already have a match scheduled this week.", "weekly_limit");
+
+      const booked = await client.query<{ n: number }>(
+        `SELECT count(*)::int AS n FROM match_schedule_slots WHERE scheduled_for = $1`,
+        [scheduledDate],
+      );
+      if ((booked.rows[0]?.n ?? 0) >= DAILY_MATCH_CAP) {
+        throw new FintechError(409, `${scheduledDate} is fully booked (${DAILY_MATCH_CAP}/${DAILY_MATCH_CAP}).`, "day_full");
       }
 
+      const matchId = crypto.randomUUID();
       await client.query(
-        `UPDATE public.wallets
-         SET cloutbucks_balance = cloutbucks_balance - $1,
-             escrow_wager_balance = escrow_wager_balance + $1,
-             updated_at = NOW()
-         WHERE user_id = $2`,
-        [wagerNum, player1Id]
+        `INSERT INTO match_schedule_slots (match_id, user_id, scheduled_for, game_title) VALUES ($1, $2, $3, $4)`,
+        [matchId, user.id, scheduledDate, gameTitle],
       );
+      await client.query("COMMIT");
+
+      const slug = slugFor(matchId);
+      return {
+        match: { id: matchId, game_title: gameTitle, scheduled_for: scheduledDate, promo_share_slug: slug },
+        shareUrl: `${SITE}/matches/${matchId}?ref=${slug}`,
+      };
+    } catch (error) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
     }
-
-    const insertRes = await client.query(
-      `INSERT INTO public.matches (
-        game_title, match_type, scheduled_date, player1_id, wager_cb, status,
-        is_promoted, promo_paid_amount_usd, promo_payment_provider
-      )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-      RETURNING *`,
-      [
-        gameTitle,
-        matchType,
-        scheduledDate,
-        player1Id,
-        wagerNum,
-        wagerNum > 0 ? "locked_in_escrow" : "open",
-        Boolean(isPromoted),
-        isPromoted ? 10.0 : 0.0,
-        isPromoted ? promoPaymentProvider || "stripe" : null,
-      ]
-    );
-
-    await client.query("COMMIT");
-
-    const match = insertRes.rows[0];
-    const shareUrl = match.promo_share_slug
-      ? `https://dreamgalaxyest.com{match.id}?ref=${match.promo_share_slug}`
-      : `https://dreamgalaxyest.com{match.id}`;
-
-    return NextResponse.json({ match, shareUrl });
-  } catch (error: any) {
-    await client.query("ROLLBACK");
-    return NextResponse.json(
-      { error: error.message || "Could not schedule match" },
-      { status: 400 }
-    );
-  } finally {
-    client.release();
-  }
+  });
 }

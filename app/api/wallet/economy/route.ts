@@ -1,92 +1,131 @@
-import { NextRequest, NextResponse } from "next/server";
-import { Pool } from "pg";
+import { eq, sql } from 'drizzle-orm'
+import { db } from '@/lib/db'
+import { ensureProfile } from '@/lib/fintech/profiles'
+import { FintechError } from '@/lib/fintech/errors'
+import { requireArenaUser, respond, readJson } from '@/lib/fintech/http'
+import { CLOUTBUCK_UNITS, rankTierFor } from '@/lib/fintech/policy'
+import { convertPointsToCloutbucks } from '@/lib/fintech/points-convert'
+import { lockWallet } from '@/lib/fintech/wallet'
+import { adjustWallet, postJournal } from '@/lib/fintech/ledger'
+import { centsFromDb } from '@/lib/fintech/money'
+import { userProfiles, wallets } from '@/lib/db/schema'
+import { getPointTotals } from '@/lib/points'
+import { pool } from '@/lib/db'
+import { parseWagerCb } from '@/lib/social/wagers'
 
-const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  ssl: { rejectUnauthorized: false },
-});
+export const dynamic = 'force-dynamic'
 
-// GET: Fetch player's live CloutBucks (Available + Escrow), SR points, BR points & 7-Tier Rank
-export async function GET(req: NextRequest) {
-  try {
-    const { searchParams } = new URL(req.url);
-    const userId = searchParams.get("userId");
-    if (!userId) {
-      return NextResponse.json({ error: "userId is required" }, { status: 400 });
+/** Balances, points and the official tier for the signed-in user. */
+export async function GET() {
+  return respond(async () => {
+    const user = await requireArenaUser()
+    const { profile, wallet } = await ensureProfile(user)
+    const points = await getPointTotals(user.id)
+    // CloutBucks locked in open tickets (wager escrow), from the same wallet_summary view the header uses.
+    const escrow = await pool.query<{ escrow: string }>(
+      'select escrow_wallet_balance::text as escrow from wallet_summary where user_id = $1',
+      [user.id],
+    ).then((r) => Number(r.rows[0]?.escrow ?? 0)).catch(() => 0);
+    return {
+      profile: {
+        id: user.id,
+        gamertag: profile.username,
+        sr_points: points.srPoints,
+        br_points: points.brPoints,
+        tier: rankTierFor(points.srPoints, points.brPoints),
+      },
+      wallet: {
+        cloutbucks_balance: centsFromDb(wallet.cloutbucksBalance) / CLOUTBUCK_UNITS,
+        escrow_wager_balance: escrow,
+      },
+    }
+  })
+}
+
+/**
+ * Peer-to-peer CloutBucks gift. The sender is always the signed-in user. The recipient is looked up by
+ * gamertag. Both wallet rows are locked in id order, then the debit, credit and two ledger rows post in one
+ * transaction, so a gift is never half-applied.
+ */
+async function gift(sender: { id: string; name: string; email: string; admin: boolean }, body: Record<string, unknown>) {
+  const requestId = typeof body.requestId === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(body.requestId) ? body.requestId : ''
+  if (!requestId) throw new FintechError(400, 'Missing gift request id.', 'invalid_input')
+  const tag = typeof body.recipientGamertag === 'string' ? body.recipientGamertag.trim() : ''
+  if (!tag) throw new FintechError(400, 'Enter the recipient gamertag.', 'invalid_input')
+  const amount = parseWagerCb(body.amountCb)
+  if (amount <= 0) throw new FintechError(400, 'Gift amount must be at least 1 CB.', 'invalid_amount')
+  const note = typeof body.note === 'string' ? body.note.trim().slice(0, 140) : ''
+
+  await ensureProfile(sender)
+  return db.transaction(async (tx) => {
+    const [recipient] = await tx
+      .select({ userId: userProfiles.userId })
+      .from(userProfiles)
+      .where(sql`lower(${userProfiles.username}) = lower(${tag})`)
+      .limit(1)
+    if (!recipient) throw new FintechError(404, 'No player with that gamertag.', 'recipient_not_found')
+    if (recipient.userId === sender.id) throw new FintechError(400, 'You cannot gift CloutBucks to yourself.', 'invalid_input')
+
+    const senderWallet = await lockWallet(tx, sender.id)
+    const recipientWallet = await lockWallet(tx, recipient.userId)
+    const balance = centsFromDb(senderWallet.cloutbucksBalance)
+    if (balance < amount * CLOUTBUCK_UNITS) {
+      throw new FintechError(402, 'Not enough available CloutBucks to send that gift.', 'insufficient_cloutbucks')
     }
 
-    const [profileRes, walletRes] = await Promise.all([
-      pool.query(
-        `SELECT id, gamertag, sr_points, br_points, tier FROM public.profiles WHERE id = $1 LIMIT 1`,
-        [userId]
-      ),
-      pool.query(
-        `SELECT cloutbucks_balance, escrow_wager_balance FROM public.wallets WHERE user_id = $1 LIMIT 1`,
-        [userId]
-      ),
-    ]);
+    const debit = await adjustWallet(tx, senderWallet.id, { cloutbucks: -amount * CLOUTBUCK_UNITS })
+    const credit = await adjustWallet(tx, recipientWallet.id, { cloutbucks: amount * CLOUTBUCK_UNITS })
+    await postJournal(tx, {
+      type: 'cloutbucks_convert',
+      idempotencyKey: `gift:${requestId}`,
+      metadata: { source: 'gift', to: recipient.userId, note },
+      legs: [
+        { walletId: senderWallet.id, account: 'cloutbucks', cents: -amount * CLOUTBUCK_UNITS, balanceAfterCents: debit.cloutbucks },
+        { walletId: recipientWallet.id, account: 'cloutbucks', cents: amount * CLOUTBUCK_UNITS, balanceAfterCents: credit.cloutbucks },
+      ],
+    })
 
-    return NextResponse.json({
-      profile: profileRes.rows[0] || null,
-      wallet: walletRes.rows[0] || { cloutbucks_balance: 0, escrow_wager_balance: 0 },
-    });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error.message || "Failed to load wallet economy" },
-      { status: 500 }
-    );
+    const [after] = await tx.select({ cb: wallets.cloutbucksBalance }).from(wallets).where(eq(wallets.id, senderWallet.id)).limit(1)
+    return { ok: true, sent: amount, recipient: tag, cloutbucks_balance: centsFromDb(after.cb) / CLOUTBUCK_UNITS }
+  })
+}
+
+/**
+ * Two-way SR+BR <-> CloutBucks converter. Points -> CB runs through convertPointsToCloutbucks, which
+ * debits the points and credits the wallet idempotently. CB -> points is not built yet, so it returns a
+ * clear error rather than inventing a rate.
+ */
+async function convert(user: { id: string; name: string; email: string; admin: boolean }, body: Record<string, unknown>) {
+  const direction = body.direction
+  if (direction === 'cb_to_points') {
+    throw new FintechError(501, 'Converting CloutBucks back into SR and BR is not available yet.', 'not_implemented')
+  }
+  if (direction !== 'points_to_cb') throw new FintechError(400, 'Choose a conversion direction.', 'invalid_input')
+  // The hub sends one amount. It is spent from SR first, then BR, so the player never overdraws either pool.
+  const requested = Math.floor(Number(body.amount ?? 0))
+  const totals = await getPointTotals(user.id)
+  const explicitSr = body.sr !== undefined ? Math.floor(Number(body.sr)) : null
+  const explicitBr = body.br !== undefined ? Math.floor(Number(body.br)) : null
+  const sr = explicitSr ?? Math.min(requested, Math.floor(totals.srPoints))
+  const br = explicitBr ?? Math.max(0, Math.min(requested - sr, Math.floor(totals.brPoints)))
+  const requestId = typeof body.requestId === 'string' && body.requestId.length >= 16 ? body.requestId : `${user.id}-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
+  const result = await convertPointsToCloutbucks(user, { sr, br, requestId })
+  return {
+    ok: true,
+    cloutbucks_balance: result.cloutbucksBalanceUnits / CLOUTBUCK_UNITS,
+    cloutbucks_received: result.cloutbucksReceived,
+    sr_points: result.srPoints,
+    br_points: result.brPoints,
+    tier: rankTierFor(result.srPoints, result.brPoints),
   }
 }
 
-// POST: Execute Peer-to-Peer CB Gifting OR Two-Way SR+BR <-> CB Conversion
-export async function POST(req: NextRequest) {
-  try {
-    const body = await req.json();
-    const { action, userId } = body;
-
-    if (!userId || !action) {
-      return NextResponse.json({ error: "userId and action are required" }, { status: 400 });
-    }
-
-    if (action === "gift") {
-      const { recipientGamertag, amountCb, note = "" } = body;
-      const numericAmount = Number(amountCb);
-      if (!recipientGamertag || !numericAmount || numericAmount <= 0) {
-        return NextResponse.json(
-          { error: "Valid recipient gamertag and CloutBucks amount required" },
-          { status: 400 }
-        );
-      }
-
-      const { rows } = await pool.query(
-        `SELECT public.gift_cloutbucks($1, $2, $3, $4) AS result`,
-        [userId, recipientGamertag.trim(), numericAmount, note]
-      );
-      return NextResponse.json(rows[0].result);
-    }
-
-    if (action === "convert") {
-      const { direction, amount, rate = 1.0 } = body;
-      const intAmount = Math.floor(Number(amount));
-      if (!["points_to_cb", "cb_to_points"].includes(direction) || intAmount <= 0) {
-        return NextResponse.json(
-          { error: "Valid conversion direction and positive amount required" },
-          { status: 400 }
-        );
-      }
-
-      const { rows } = await pool.query(
-        `SELECT public.convert_points_and_cloutbucks($1, $2, $3, $4) AS result`,
-        [userId, direction, intAmount, Number(rate) || 1.0]
-      );
-      return NextResponse.json(rows[0].result);
-    }
-
-    return NextResponse.json({ error: "Unsupported action" }, { status: 400 });
-  } catch (error: any) {
-    return NextResponse.json(
-      { error: error.message || "Transaction failed" },
-      { status: 400 }
-    );
-  }
+export async function POST(request: Request) {
+  return respond(async () => {
+    const user = await requireArenaUser()
+    const body = await readJson(request)
+    if (body.action === 'gift') return gift(user, body)
+    if (body.action === 'convert') return convert(user, body)
+    throw new FintechError(400, 'Unsupported action.', 'invalid_input')
+  })
 }
