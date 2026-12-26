@@ -5,7 +5,7 @@ import { respond } from '@/lib/fintech/http'
 
 export const dynamic = 'force-dynamic'
 
-const STATUSES = new Set(['locked_in_escrow', 'settled'])
+const STATUSES = new Set(['open', 'locked_in_escrow', 'settled'])
 
 /**
  * Ticket board and vault. With no filters it lists the public board. `mine=1` or `userId` for the signed-in
@@ -34,8 +34,12 @@ export async function GET(request: Request) {
       where.push(`(player1_id = $${values.length} OR player2_id = $${values.length})`)
     }
     if (status) {
-      values.push(status)
-      where.push(`status = $${values.length}`)
+      if (status === 'open') {
+        where.push(`status = 'locked_in_escrow'`)
+      } else {
+        values.push(status)
+        where.push(`status = $${values.length}`)
+      }
     }
     if (game) {
       values.push(game)

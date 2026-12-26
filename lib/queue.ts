@@ -5,6 +5,7 @@ import { assertNotLocked } from '@/lib/account-lock'
 import { assertIdentityVerified } from '@/lib/identity'
 import { createNotifications } from '@/lib/notifications'
 import { getOrCreateProfile } from '@/lib/profiles'
+import { createMatchTicket } from '@/lib/social/match-tickets'
 import { HttpError, type SessionUser } from '@/lib/session'
 
 export const QUEUE_MODES = ['team', 'duel'] as const
@@ -179,6 +180,14 @@ export async function joinQueue(user: SessionUser, mode: string): Promise<JoinRe
 
   if (result.matched && result.opponent) {
     const link = `/lobby/${result.matchId}`
+    if (result.matchId) {
+      await createMatchTicket({
+        matchId: result.matchId,
+        player1Id: result.opponent.id,
+        player2Id: user.id,
+        matchType: mode === 'team' ? 'Team' : '1v1 Ranked Duel',
+      }).catch((error) => console.error('[queue] ticket creation failed', error))
+    }
     await createNotifications([
       { userId: user.id, type: 'auto_match', title: 'Match found', message: `You are paired with ${result.opponent.name}. Head to the lobby.`, link },
       { userId: result.opponent.id, type: 'auto_match', title: 'Match found', message: `You are paired with ${user.name}. Head to the lobby.`, link },

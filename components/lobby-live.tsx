@@ -79,6 +79,9 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
   const setupOpen = match.status === 'matched'
   const waiting = match.members.filter((m) => m.state === 'pending')
   const hasPending = waiting.length > 0
+  const choosing = match.members.filter((m) => !m.side)
+  const sideLimit = match.format === 'team' ? 5 : 1
+  const sideAdmitted = (side: 'A' | 'B') => match.members.filter((m) => m.state === 'admitted' && m.side === side).length
   const resultOpen = match.status === 'live' && match.resultStatus !== 'verified' && !!me && me.state === 'admitted'
 
   return (
@@ -91,6 +94,16 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
           </p>
         ) : null}
         {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
+        {setupOpen && me?.state === 'invited' ? (
+          <p className="mt-3 text-sm text-accent">
+            You are paired. Pick a side below so the host can admit you.
+          </p>
+        ) : null}
+        {setupOpen && me?.state === 'pending' ? (
+          <p className="mt-3 text-sm text-muted-foreground">
+            Waiting for the host to admit you. You can switch sides below.
+          </p>
+        ) : null}
       </Panel>
 
       {setupOpen && isHost ? (
@@ -163,9 +176,13 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
             <div key={side} className="flex flex-col gap-2">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold">Side {side}</h3>
-                {setupOpen && !me ? (
-                  <Button size="sm" disabled={pending} onClick={() => act(() => joinLobbyAction(match.id, side))}>
-                    Join
+                {setupOpen && me?.state !== 'admitted' ? (
+                  <Button
+                    size="sm"
+                    disabled={pending || me?.side === side || sideAdmitted(side) >= sideLimit}
+                    onClick={() => act(() => joinLobbyAction(match.id, side))}
+                  >
+                    {me?.state === 'pending' ? (me.side === side ? 'Selected' : 'Switch') : 'Pick side'}
                   </Button>
                 ) : null}
               </div>
@@ -193,6 +210,12 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
             </div>
           ))}
         </div>
+
+        {setupOpen && choosing.length ? (
+          <p className="mt-3 text-xs text-muted-foreground">
+            {choosing.map((m) => m.name).join(', ')} {choosing.length === 1 ? 'is' : 'are'} choosing a side.
+          </p>
+        ) : null}
 
         {setupOpen ? (
           <div className="mt-5 flex flex-wrap gap-2">

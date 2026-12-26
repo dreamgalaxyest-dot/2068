@@ -45,6 +45,9 @@ export async function POST(req: NextRequest) {
     const body = await readJson(req);
 
     const gameTitle = typeof body.gameTitle === "string" ? body.gameTitle.trim().slice(0, 80) : "";
+    const matchType = typeof body.matchType === "string" && body.matchType.trim() ? body.matchType.trim().slice(0, 60) : "1v1 Ranked Duel";
+    const wagerCb = Number.isFinite(Number(body.wagerCb)) ? Math.max(0, Math.floor(Number(body.wagerCb))) : 0;
+    const isPromoted = body.isPromoted === true;
     const scheduledDate = typeof body.scheduledDate === "string" ? body.scheduledDate : "";
     if (!gameTitle || !/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)) {
       throw new FintechError(400, "Game title and a YYYY-MM-DD date are required.", "invalid_input");
@@ -78,13 +81,21 @@ export async function POST(req: NextRequest) {
       }
 
       const matchId = crypto.randomUUID();
+      const slug = slugFor(matchId);
       await client.query(
         `INSERT INTO match_schedule_slots (match_id, user_id, scheduled_for, game_title) VALUES ($1, $2, $3, $4)`,
         [matchId, user.id, scheduledDate, gameTitle],
       );
+      // The scheduled match is an open DraftKings-style ticket until an opponent is paired.
+      await client.query(
+        `INSERT INTO match_tickets
+           (match_id, game_title, match_type, platform, player1_id, player2_id, wager_cloutbucks, scheduled_for, is_promoted, promo_share_slug)
+         VALUES ($1, $2, $3, '', $4, NULL, $5, $6, $7, $8)
+         ON CONFLICT (match_id) DO NOTHING`,
+        [matchId, gameTitle, matchType, user.id, wagerCb, scheduledDate, isPromoted, slug],
+      );
       await client.query("COMMIT");
 
-      const slug = slugFor(matchId);
       return {
         match: { id: matchId, game_title: gameTitle, scheduled_for: scheduledDate, promo_share_slug: slug },
         shareUrl: `${SITE}/matches/${matchId}?ref=${slug}`,

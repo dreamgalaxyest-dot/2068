@@ -21,7 +21,7 @@ type IncomingMessage = { role: 'user' | 'assistant'; content: string }
 const MAX_MESSAGES = 30
 const MAX_CHARS = 4000
 const MAX_FRAME_CHARS = 1_000_000 // ~750 KB JPEG data URL
-const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash'
+const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite'
 
 function parseMessages(value: unknown): IncomingMessage[] {
   if (!Array.isArray(value) || value.length === 0) throw new FintechError(400, 'Send at least one message.', 'invalid_input')

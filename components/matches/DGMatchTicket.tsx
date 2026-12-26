@@ -1,14 +1,15 @@
 "use client";
 
 import React from "react";
+import { officialTierName } from "@/lib/tiers";
 
 export interface MatchTicketData {
   id: string;
   ticket_code: string;
   game_title: string;
-  match_type: string;
-  scheduled_date: string;
-  status: "open" | "locked_in_escrow" | "verifying" | "settled" | "disputed";
+  match_type?: string | null;
+  scheduled_date?: string | null;
+  status: "open" | "locked_in_escrow" | "verifying" | "settled" | "disputed" | "refunded";
   wager_cb: number | string;
   winner_id?: string | null;
   player1_id: string;
@@ -16,7 +17,7 @@ export interface MatchTicketData {
   player1_hometown?: string | null;
   player1_sr: number;
   player1_tier: string;
-  player1_record: string;
+  player1_record?: string | null;
   player1_score?: number | null;
   player1_odds_tag: "FAVORITE" | "UNDERDOG" | "TIE" | "OPEN";
   player2_id?: string | null;
@@ -30,6 +31,17 @@ export interface MatchTicketData {
   is_promoted?: boolean;
   promo_share_slug?: string | null;
 }
+
+const tierLabel = (tier?: string | null) => officialTierName(tier ?? null);
+const recordLabel = (record?: string | null) => (record && record.trim() ? record : "0-0");
+const dateLabel = (value?: string | null) => {
+  if (!value) return "Date TBD";
+  const iso = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value;
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? "Date TBD"
+    : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+};
 
 function OddsTagPill({ tag }: { tag: string }) {
   if (tag === "OPEN") return null;
@@ -59,6 +71,28 @@ export default function DGMatchTicket({
   const wagerNum = Number(ticket.wager_cb || 0);
   const totalPot = wagerNum * 2;
   const isSettled = ticket.status === "settled";
+  const hasOpponent = Boolean(ticket.player2_id);
+  const p1Sr = Number(ticket.player1_sr ?? 0);
+  const p2Sr = Number(ticket.player2_sr ?? 0);
+  const srGap = Math.abs(p1Sr - p2Sr);
+  const favorite =
+    ticket.player1_odds_tag === "FAVORITE"
+      ? ticket.player1_gamertag
+      : ticket.player2_odds_tag === "FAVORITE"
+      ? ticket.player2_gamertag
+      : null;
+  const underdog =
+    ticket.player1_odds_tag === "UNDERDOG"
+      ? ticket.player1_gamertag
+      : ticket.player2_odds_tag === "UNDERDOG"
+      ? ticket.player2_gamertag
+      : null;
+  const displayStatus =
+    !hasOpponent && ticket.status === "locked_in_escrow"
+      ? "OPEN"
+      : ticket.status === "locked_in_escrow" && wagerNum === 0
+      ? "MATCH SET"
+      : ticket.status.replaceAll("_", " ");
   const p1Won = isSettled && ticket.winner_id === ticket.player1_id;
   const p2Won = isSettled && ticket.winner_id && ticket.winner_id === ticket.player2_id;
 
@@ -83,7 +117,8 @@ export default function DGMatchTicket({
               Bragging Rights • Official Ticket
             </p>
             <p className="text-xs font-semibold text-slate-300">
-              {ticket.game_title} • {ticket.match_type}
+              {ticket.game_title}
+              {ticket.match_type ? ` • ${ticket.match_type}` : ""}
             </p>
           </div>
         </div>
@@ -107,10 +142,18 @@ export default function DGMatchTicket({
           >
             {viewerResult
               ? `${viewerResult} • SETTLED`
-              : ticket.status.replaceAll("_", " ")}
+              : displayStatus}
           </span>
         </div>
       </div>
+
+      {hasOpponent && favorite && underdog ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-black/30 px-4 py-2 text-[10px] font-extrabold uppercase tracking-wider">
+          <span className="text-emerald-300">Favorite: {favorite}</span>
+          <span className="text-slate-400">{srGap > 0 ? `${srGap} SR gap` : "Even matchup"}</span>
+          <span className="text-amber-300">Underdog: {underdog}</span>
+        </div>
+      ) : null}
 
       <div className="space-y-2.5 p-4">
         <div
@@ -126,13 +169,13 @@ export default function DGMatchTicket({
                 {ticket.player1_gamertag}
               </span>
               <span className="rounded bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-cyan-300">
-                {ticket.player1_tier} ({ticket.player1_sr} SR)
+                {tierLabel(ticket.player1_tier)} · {ticket.player1_sr} SR
               </span>
               <OddsTagPill tag={ticket.player1_odds_tag} />
             </div>
             <p className="mt-1 text-xs text-slate-400">
               {ticket.player1_hometown?.trim() ? ticket.player1_hometown : "Hometown Unset"} • Record:{" "}
-              <span className="font-semibold text-slate-200">{ticket.player1_record}</span>
+              <span className="font-semibold text-slate-200">{recordLabel(ticket.player1_record)}</span>
             </p>
           </div>
 
@@ -158,7 +201,7 @@ export default function DGMatchTicket({
 
         <div className="flex items-center justify-center gap-3 text-[11px] font-bold uppercase tracking-widest text-slate-500">
           <span className="h-px flex-1 bg-white/10" />
-          <span>VS • {new Date(ticket.scheduled_date).toLocaleDateString()}</span>
+          <span>VS • {dateLabel(ticket.scheduled_date)}</span>
           <span className="h-px flex-1 bg-white/10" />
         </div>
 
@@ -176,13 +219,13 @@ export default function DGMatchTicket({
                   {ticket.player2_gamertag}
                 </span>
                 <span className="rounded bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-cyan-300">
-                  {ticket.player2_tier} ({ticket.player2_sr ?? 0} SR)
+                  {tierLabel(ticket.player2_tier)} · {ticket.player2_sr ?? 0} SR
                 </span>
                 <OddsTagPill tag={ticket.player2_odds_tag} />
               </div>
               <p className="mt-1 text-xs text-slate-400">
                 {ticket.player2_hometown?.trim() ? ticket.player2_hometown : "Hometown Unset"} • Record:{" "}
-                <span className="font-semibold text-slate-200">{ticket.player2_record}</span>
+                <span className="font-semibold text-slate-200">{recordLabel(ticket.player2_record)}</span>
               </p>
             </div>
 

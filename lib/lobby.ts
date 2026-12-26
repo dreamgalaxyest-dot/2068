@@ -10,6 +10,13 @@ import { creditPointsInTx } from '@/lib/points'
 import { srPointsFor } from '@/lib/progression'
 import { listStaff } from '@/lib/roles'
 import { HttpError, isAdmin, type SessionUser } from '@/lib/session'
+import {
+  clearMatchTicketOpponent,
+  createMatchTicket,
+  setMatchTicketOpponent,
+  settleMatchTicket,
+  updateMatchTicketSetup,
+} from '@/lib/social/match-tickets'
 import { parseStreamUrl } from '@/lib/stream-embed'
 import {
   ACTIVE_AUTO_STATUSES,
@@ -134,6 +141,12 @@ export async function createOpenLobby(user: SessionUser, input: SetupInput): Pro
     })
     tx.set(stateOf(user.id), { matchId: ref.id, updatedAt: now })
   })
+  await createMatchTicket({
+    matchId: ref.id,
+    player1Id: user.id,
+    gameTitle: setup.game,
+    matchType: setup.format === 'team' ? 'Team' : setup.format === 'koth' ? 'King of the Hill' : '1v1',
+  }).catch((error) => console.error('[lobby] ticket creation failed', error))
   return ref.id
 }
 
@@ -172,7 +185,7 @@ function membersToDoc(members: LobbyMember[]) {
 const lobbyLink = (id: string) => `/lobby/${id}`
 
 export async function updateSetup(user: SessionUser, id: string, input: SetupInput) {
-  return mutate(id, (match) => {
+  const match = await mutate(id, (match) => {
     if (match.hostId !== user.id) throw new HttpError(403, 'Only the host can change the match setup.')
     if (match.status !== 'matched') throw new HttpError(409, 'The match has already started.')
     const next = applySetup(input, match)
@@ -200,6 +213,14 @@ export async function updateSetup(user: SessionUser, id: string, input: SetupInp
       },
     }
   })
+
+  const gameTitle = input.game !== undefined ? cleanText(input.game, 60) : match.game
+  const format = input.format !== undefined ? parseFormat(input.format) : match.format
+  await updateMatchTicketSetup(id, {
+    gameTitle,
+    matchType: format === 'team' ? 'Team' : format === 'koth' ? 'King of the Hill' : '1v1',
+  }).catch((error) => console.error('[lobby] ticket setup update failed', error))
+  return match
 }
 
 /** Chooses a side and asks the host to admit the player. Invited (auto-matched) players and open-lobby visitors both use this. */
@@ -207,7 +228,7 @@ export async function joinLobby(user: SessionUser, id: string, side: unknown) {
   if (side !== 'A' && side !== 'B') throw new HttpError(400, 'Pick a side to join.')
   await assertNotLocked(user.id)
   await assertIdentityVerified(user.id)
-  return mutate(
+  const match = await mutate(
     id,
     (match) => {
       if (match.status !== 'matched') throw new HttpError(409, 'This match is no longer accepting players.')
@@ -239,6 +260,10 @@ export async function joinLobby(user: SessionUser, id: string, side: unknown) {
       }
     },
   )
+  if (match.hostId !== user.id) {
+    await setMatchTicketOpponent(id, user.id).catch((error) => console.error('[lobby] ticket opponent update failed', error))
+  }
+  return match
 }
 
 type AdmitTarget = string | 'all'
@@ -296,7 +321,7 @@ export async function admitPlayers(user: SessionUser, id: string, target: AdmitT
 }
 
 export async function rejectPlayer(user: SessionUser, id: string, targetId: string) {
-  return mutate(id, (match) => {
+  const match = await mutate(id, (match) => {
     if (match.hostId !== user.id) throw new HttpError(403, 'Only the host can remove players.')
     if (match.status !== 'matched') throw new HttpError(409, 'The match has already started.')
     if (targetId === match.hostId) throw new HttpError(400, 'The host cannot be removed.')
@@ -309,6 +334,8 @@ export async function rejectPlayer(user: SessionUser, id: string, targetId: stri
       notify: [{ userId: targetId, type: 'match_status', title: 'Removed from lobby', message: 'The host removed you from the match lobby.', link: null }],
     }
   })
+  await clearMatchTicketOpponent(id, targetId).catch((error) => console.error('[lobby] ticket opponent clear failed', error))
+  return match
 }
 
 /** Host can launch as soon as both sides have an admitted player, ignoring anyone still waiting. */
@@ -339,7 +366,7 @@ export async function startLobby(user: SessionUser, id: string) {
 
 /** Non-hosts leave; when the host leaves a lobby that has not started, the lobby is cancelled for everyone. */
 export async function leaveLobby(user: SessionUser, id: string) {
-  return mutate(id, (match) => {
+  const match = await mutate(id, (match) => {
     if (match.status !== 'matched') throw new HttpError(409, 'The match has already started. Submit the result instead.')
     const me = match.members.find((m) => m.id === user.id)
     if (!me) throw new HttpError(403, 'You are not in this lobby.')
@@ -363,6 +390,10 @@ export async function leaveLobby(user: SessionUser, id: string) {
       notify: [{ userId: match.hostId, type: 'match_status', title: 'Player left', message: `${user.name} left the lobby.`, link: lobbyLink(match.id) }],
     }
   })
+  if (match.hostId !== user.id) {
+    await clearMatchTicketOpponent(id, user.id).catch((error) => console.error('[lobby] ticket opponent clear failed', error))
+  }
+  return match
 }
 
 export type ResultInput = { winnerSide: unknown; scoreA?: unknown; scoreB?: unknown; note?: unknown }
@@ -513,6 +544,12 @@ export async function reviewResult(admin: SessionUser, id: string, decision: unk
   })
 
   await createNotifications(outcome.notify)
+  if (decision === 'verify' && outcome.winner) {
+    const winner = outcome.match.members.find((m) => m.side === outcome.winner && m.state === 'admitted')
+    if (winner) {
+      await settleMatchTicket(id, winner.id).catch((error) => console.error('[lobby] ticket settle failed', error))
+    }
+  }
   await logAudit(admin, `result.${decision}`, { matchId: id, winnerSide: outcome.winner, note })
   return outcome.match
 }

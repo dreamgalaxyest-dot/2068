@@ -4,6 +4,7 @@ import { MatchmakingQueue } from '@/components/matchmaking-queue'
 import { MatchmakingHub } from '@/components/matchmaking-hub'
 import { PresenceRadar } from '@/components/presence-radar'
 import MatchScheduleCalendar from '@/components/matches/MatchScheduleCalendar'
+import { MatchTicketsBoard } from '@/components/matches/match-tickets-board'
 import HometownSyncBanner from '@/components/profile/HometownSyncBanner'
 import { getArenaTier, listChallenges } from '@/lib/arena/challenges'
 import { MatchHistory } from '@/components/rank-widgets'
@@ -41,6 +42,18 @@ export default async function MatchmakingPage({ searchParams }: { searchParams: 
             <HometownSyncBanner userId={viewer.userId} />
             <MatchScheduleCalendar userId={viewer.userId} />
           </div>
+        </Panel>
+      ) : null}
+      {viewer ? (
+        <Panel
+          title="Your match tickets"
+          description="Scheduling a match or pairing with an opponent creates a DraftKings-style ticket with tiers and favorite/underdog tags."
+        >
+          <MatchTicketsBoard
+            viewerUserId={viewer.userId}
+            mine
+            emptyMessage="No match tickets yet. Schedule a match or find an opponent."
+          />
         </Panel>
       ) : null}
       <div className="grid gap-6 xl:grid-cols-3">

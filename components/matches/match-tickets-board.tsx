@@ -14,13 +14,18 @@ async function fetchTickets(url: string): Promise<TicketsResponse> {
 export function MatchTicketsBoard({
   viewerUserId,
   status,
+  mine = false,
   emptyMessage = 'No match tickets yet.',
 }: {
   viewerUserId?: string
   status?: 'open' | 'locked_in_escrow' | 'settled'
+  mine?: boolean
   emptyMessage?: string
 }) {
-  const query = status ? `?status=${status}` : ''
+  const params = new URLSearchParams()
+  if (status) params.set('status', status)
+  if (mine) params.set('mine', '1')
+  const query = params.toString() ? `?${params.toString()}` : ''
   const { data, error, isLoading } = useSWR(`/api/matches/tickets${query}`, fetchTickets, {
     refreshInterval: 30_000,
     shouldRetryOnError: false,
