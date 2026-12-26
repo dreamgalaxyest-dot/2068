@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import { AuthForm } from '@/components/auth-form'
+import LanguageSelector from '@/components/i18n/LanguageSelector'
 import { isAuthConfigured } from '@/lib/auth'
 import { safeNextPath } from '@/lib/safe-redirect'
 import { getSessionUser } from '@/lib/session'
@@ -22,6 +23,9 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
           Session expired due to inactive membership. Sign in again to upgrade or continue in Fan Mode.
         </p>
       ) : null}
+      <div className="mb-4 flex w-full justify-end">
+        <LanguageSelector compact />
+      </div>
       {accountsReady ? <AuthForm mode="sign-in" next={next} /> : null}
     </>
   )

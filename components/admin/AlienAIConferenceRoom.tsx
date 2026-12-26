@@ -245,3 +245,177 @@ export default function AlienAIConferenceRoom() {
               <polygon points="80,53 84,59 80,65 76,59" fill="#fbbf24" />
               <ellipse cx="70" cy="73" rx="6" ry="3.2" fill="#22d3ee" />
               <ellipse cx="90" cy="73" rx="6" ry="3.2" fill="#22d3ee" />
+            </svg>
+          </div>
+
+          <div className="w-full text-center">
+            {editingNames ? (
+              <div className="space-y-2 text-left">
+                <input
+                  value={commanderName}
+                  onChange={(e) => setCommanderName(e.target.value)}
+                  aria-label="Commander name"
+                  className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white"
+                />
+                {(Object.keys(assistants) as (keyof AssistantNames)[]).map((key) => (
+                  <input
+                    key={key}
+                    value={assistants[key]}
+                    onChange={(e) => setAssistants({ ...assistants, [key]: e.target.value })}
+                    aria-label={`${key} assistant name`}
+                    className="w-full rounded-lg border border-white/15 bg-slate-950 px-3 py-2 text-xs text-white"
+                  />
+                ))}
+                <button
+                  type="button"
+                  onClick={saveCustomNames}
+                  className="w-full rounded-lg bg-cyan-500 py-2 text-xs font-black uppercase text-slate-950 hover:bg-cyan-400"
+                >
+                  Save Names
+                </button>
+              </div>
+            ) : (
+              <>
+                <h3 className="text-lg font-black text-cyan-200">{commanderName}</h3>
+                <ul className="mt-1 space-y-0.5 text-[11px] text-slate-400">
+                  <li>{assistants.architect}</li>
+                  <li>{assistants.referee}</li>
+                  <li>{assistants.marketing}</li>
+                </ul>
+                <button
+                  type="button"
+                  onClick={() => setEditingNames(true)}
+                  className="mt-2 text-xs font-bold text-amber-300 underline hover:text-amber-200"
+                >
+                  Rename Crew
+                </button>
+              </>
+            )}
+          </div>
+
+          <div className="mt-4 w-full">
+            {cameraOn ? (
+              <video
+                ref={videoRef}
+                autoPlay
+                muted
+                playsInline
+                className="aspect-video w-full rounded-xl border border-cyan-400/40 bg-black object-cover"
+              />
+            ) : null}
+            <button
+              type="button"
+              onClick={toggleCamera}
+              className="mt-2 w-full rounded-xl border border-cyan-400/40 bg-cyan-500/15 py-2 text-xs font-extrabold uppercase tracking-wider text-cyan-200 hover:bg-cyan-500/25"
+            >
+              {cameraOn ? "Turn Camera Off" : "Turn Camera On"}
+            </button>
+          </div>
+        </div>
+
+        {/* Right: Engine tabs + chat */}
+        <div className="flex flex-col gap-4 lg:col-span-7">
+          <div className="flex flex-wrap gap-2">
+            {MODE_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setMode(tab.id)}
+                className={`rounded-full border px-3 py-1.5 text-xs font-bold transition ${
+                  mode === tab.id
+                    ? "border-cyan-400 bg-cyan-500/25 text-cyan-100"
+                    : "border-white/15 bg-white/[0.04] text-slate-300 hover:border-cyan-400/50"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex h-80 flex-col gap-3 overflow-y-auto rounded-2xl border border-white/10 bg-black/40 p-4">
+            {messages.map((m, i) => (
+              <div
+                key={i}
+                className={`max-w-[90%] rounded-xl px-3.5 py-2.5 text-sm leading-relaxed ${
+                  m.role === "user"
+                    ? "self-end bg-cyan-500/20 text-cyan-50"
+                    : "self-start border border-white/10 bg-white/[0.05] text-slate-100"
+                }`}
+              >
+                {m.engine ? (
+                  <p className="mb-1 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">{m.engine}</p>
+                ) : null}
+                <p className="whitespace-pre-wrap">{m.content}</p>
+              </div>
+            ))}
+            {loading ? <p className="text-xs text-slate-400">Alien AI is thinking...</p> : null}
+          </div>
+
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              sendMessage();
+            }}
+            className="flex gap-2"
+          >
+            <input
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Command the Cosmic Boardroom..."
+              aria-label="Message to Alien AI"
+              className="flex-1 rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={loading || !input.trim()}
+              className="rounded-xl bg-cyan-500 px-4 py-2.5 text-xs font-black uppercase text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+            >
+              Send
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {/* Social broadcast */}
+      <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+        <h4 className="text-sm font-extrabold uppercase tracking-wider text-amber-300">Social Broadcast</h4>
+        <div className="flex flex-wrap gap-2">
+          {SOCIAL_PLATFORMS.map((s) => {
+            const on = connectedSocials[s.id];
+            return (
+              <button
+                key={s.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => setConnectedSocials({ ...connectedSocials, [s.id]: !on })}
+                className={`rounded-full border px-3 py-1 text-xs font-bold ${s.color} ${on ? "bg-white/10" : "opacity-40"}`}
+              >
+                {s.name}
+              </button>
+            );
+          })}
+        </div>
+        <textarea
+          value={broadcastText}
+          onChange={(e) => setBroadcastText(e.target.value)}
+          rows={3}
+          placeholder="Write a caption to broadcast to the selected channels..."
+          aria-label="Broadcast caption"
+          className="w-full rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2.5 text-sm text-white focus:border-cyan-400 focus:outline-none"
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={triggerSocialBroadcast}
+            disabled={broadcasting || !broadcastText.trim()}
+            className="rounded-xl bg-amber-400 px-4 py-2 text-xs font-black uppercase text-slate-950 hover:bg-amber-300 disabled:opacity-50"
+          >
+            {broadcasting ? "Broadcasting..." : "Broadcast"}
+          </button>
+          {broadcastStatus ? <p className="text-xs text-slate-300">{broadcastStatus}</p> : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
