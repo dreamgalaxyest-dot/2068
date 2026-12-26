@@ -246,3 +246,11 @@ export default function DGMatchTicket({
             </p>
           </div>
         </div>
+        <p className="mt-3 text-center font-mono text-[10px] uppercase tracking-widest text-slate-500">
+          Ticket {ticket.ticket_code}
+        </p>
+      </div>
+    </div>
+  );
+}
+

@@ -260,3 +260,70 @@ export default function CloutBucksEconomyHub({ userId }: { userId: string }) {
               ? "Processing..."
               : direction === "points_to_cb"
               ? `Convert ${convertAmount} Pts → ${convertAmount} CB`
+              : `Convert ${convertAmount} CB → ${convertAmount} Pts`}
+          </button>
+        </form>
+
+        {/* Peer-to-Peer CloutBucks gifting */}
+        <form
+          onSubmit={handleGift}
+          className="space-y-4 rounded-2xl border border-white/10 bg-[#090d16] p-5"
+        >
+          <h3 className="text-base font-extrabold text-white">Gift CloutBucks to a Player</h3>
+          <p className="text-xs text-slate-400">Send CB directly to another player by their gamertag.</p>
+
+          <div>
+            <label htmlFor="gift-recipient" className="block text-xs font-bold uppercase text-slate-400">
+              Recipient Gamertag
+            </label>
+            <input
+              id="gift-recipient"
+              type="text"
+              value={recipientTag}
+              onChange={(e) => setRecipientTag(e.target.value)}
+              required
+              className="mt-1 w-full rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2.5 text-sm text-white"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="gift-amount" className="block text-xs font-bold uppercase text-slate-400">
+              Amount (CB)
+            </label>
+            <input
+              id="gift-amount"
+              type="number"
+              min={1}
+              value={giftAmount}
+              onChange={(e) => setGiftAmount(Math.max(1, Number(e.target.value)))}
+              className="mt-1 w-full rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2.5 text-sm font-bold text-amber-300"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="gift-note" className="block text-xs font-bold uppercase text-slate-400">
+              Note (optional)
+            </label>
+            <input
+              id="gift-note"
+              type="text"
+              value={giftNote}
+              onChange={(e) => setGiftNote(e.target.value)}
+              maxLength={140}
+              className="mt-1 w-full rounded-xl border border-white/15 bg-slate-950 px-3.5 py-2.5 text-sm text-white"
+            />
+          </div>
+
+          <button
+            type="submit"
+            disabled={gifting || !recipientTag.trim()}
+            className="w-full rounded-xl bg-amber-400 py-2.5 text-xs font-black uppercase tracking-wider text-slate-950 hover:bg-amber-300 disabled:opacity-50"
+          >
+            {gifting ? "Sending..." : `Send ${giftAmount} CB`}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}
+

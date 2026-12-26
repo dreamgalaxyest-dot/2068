@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import AlienAIConferenceRoom from '@/components/admin/AlienAIConferenceRoom'
 import { AuditLogEditor } from '@/components/admin/audit-log-editor'
 import { redirect } from 'next/navigation'
 import { Banknote, Newspaper, Radio, ShieldAlert, UsersRound } from 'lucide-react'
@@ -52,6 +53,11 @@ export default async function AdminPage() {
           </Link>
         ))}
       </div>
+      {isSuper ? (
+        <Panel title="Alien AI conference room" description="Live strategy meetings, assistant names, repo audits and multi-platform broadcasts.">
+          <AlienAIConferenceRoom />
+        </Panel>
+      ) : null}
       {isSuper ? (
         <Panel title="Audit log" description="Open an entry to review its details. Edits keep the original on record.">
           <AuditLogEditor entries={audit} />

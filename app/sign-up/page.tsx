@@ -1,5 +1,6 @@
 import { redirect } from 'next/navigation'
 import { AuthForm } from '@/components/auth-form'
+import LanguageSelector from '@/components/i18n/LanguageSelector'
 import { isAuthConfigured } from '@/lib/auth'
 import { safeNextPath } from '@/lib/safe-redirect'
 import { getSessionUser } from '@/lib/session'
@@ -16,5 +17,12 @@ export default async function SignUpPage({ searchParams }: { searchParams: Promi
       </p>
     )
   }
-  return <AuthForm mode="sign-up" next={next} />
+  return (
+    <>
+      <div className="mb-4 flex w-full justify-end">
+        <LanguageSelector compact />
+      </div>
+      <AuthForm mode="sign-up" next={next} />
+    </>
+  )
 }

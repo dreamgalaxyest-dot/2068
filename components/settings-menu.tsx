@@ -3,6 +3,7 @@
 import { useEffect, useId, useState } from 'react'
 import useSWR from 'swr'
 import { Loader2, TriangleAlert } from 'lucide-react'
+import LanguageSelector from '@/components/i18n/LanguageSelector'
 import { PlayerAvatar, AVATAR_IDS } from '@/components/player-avatar'
 import { SignOutButton } from '@/components/sign-out-button'
 import { Button } from '@/components/ui/button'
@@ -10,12 +11,13 @@ import { Modal, fieldClass } from '@/components/ui/modal'
 import { TAG_PATTERN } from '@/lib/tag-pattern'
 import { cn } from '@/lib/utils'
 
-type Tab = 'profile' | 'notifications' | 'security' | 'danger'
+type Tab = 'profile' | 'language' | 'notifications' | 'security' | 'danger'
 type ProfileData = { tag: string; displayName: string; bio: string; avatar: string; email: string }
 type Prefs = { inApp: Record<string, boolean>; email: Record<string, boolean> }
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'profile', label: 'Profile' },
+  { id: 'language', label: 'Language' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'security', label: 'Security' },
   { id: 'danger', label: 'Danger zone' },
@@ -333,7 +335,7 @@ function DangerTab() {
   )
 }
 
-export function SettingsMenu({ tag, avatar }: { tag: string; avatar: string }) {
+export function SettingsMenu({ userId, tag, avatar }: { userId?: string; tag: string; avatar: string }) {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<Tab>('profile')
   const { data: profile, mutate } = useSWR<ProfileData>(open ? '/api/user/profile' : null, getJson, { revalidateOnFocus: false })
@@ -376,6 +378,7 @@ export function SettingsMenu({ tag, avatar }: { tag: string; avatar: string }) {
               <p className="text-sm text-muted-foreground">Loading…</p>
             )
           ) : null}
+          {tab === 'language' ? <LanguageSelector userId={userId} /> : null}
           {tab === 'notifications' ? <NotificationsTab /> : null}
           {tab === 'security' ? <SecurityTab /> : null}
           {tab === 'danger' ? <DangerTab /> : null}

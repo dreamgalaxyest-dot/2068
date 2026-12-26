@@ -16,7 +16,7 @@ import { QuotaPopup } from '@/components/quota/quota-popup'
 import { buttonVariants } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
-export type ShellViewer = { tag: string; rating: number; tier: RankTier; mode: PlayerMode; avatar: string }
+export type ShellViewer = { userId: string; tag: string; rating: number; tier: RankTier; mode: PlayerMode; avatar: string }
 
 /** Routes a player with an expired free trial can still open: choosing a plan, help, and signing in. */
 const OPEN_WHEN_EXPIRED = ['/billing', '/help', '/support', '/terms', '/privacy', '/community-rules', '/onboarding', '/sign-in', '/admin/sign-in', '/sign-up', '/forgot-password', '/reset-password']
@@ -80,7 +80,7 @@ export function AppShell({
 
   return (
     <div className="flex min-h-dvh flex-col">
-      <CosmicHeader viewer={viewer ? { tag: viewer.tag, avatar: viewer.avatar } : null} staff={staff} walletCents={walletCents} fanMode={fanMode} />
+      <CosmicHeader viewer={viewer ? { userId: viewer.userId, tag: viewer.tag, avatar: viewer.avatar } : null} staff={staff} walletCents={walletCents} fanMode={fanMode} />
       <main className="flex-1 px-4 py-6 md:px-8 md:py-8">
         {viewer ? (
           <div className="mx-auto max-w-7xl">

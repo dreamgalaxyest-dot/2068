@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef, useState } from 'react'
 import { createEventAction, type ActionState } from '@/app/actions/platform'
+import BracketPrizeInput from '@/components/brackets/BracketPrizeInput'
 import { Button } from '@/components/ui/button'
 import { TOURNAMENT_FORMATS } from '@/lib/tournament-formats'
 
@@ -11,10 +12,14 @@ const field =
 export function TournamentCreateForm() {
   const [state, action, pending] = useActionState<ActionState, FormData>(createEventAction, {})
   const [format, setFormat] = useState<string>(TOURNAMENT_FORMATS[0].id)
+  const [prize, setPrize] = useState('')
   const formRef = useRef<HTMLFormElement>(null)
 
   useEffect(() => {
-    if (state.ok) formRef.current?.reset()
+    if (state.ok) {
+      formRef.current?.reset()
+      setPrize('')
+    }
   }, [state])
 
   const hint = TOURNAMENT_FORMATS.find((f) => f.id === format)?.hint
@@ -45,10 +50,10 @@ export function TournamentCreateForm() {
         {format === 'Team' ? 'Max teams' : 'Max players'}
         <input name="maxPlayers" type="number" min={2} max={16} defaultValue={8} required className={field} />
       </label>
-      <label className="flex flex-col gap-1.5 text-sm font-medium">
-        Prize (optional)
-        <input name="prize" maxLength={30} className={field} placeholder="$250" />
-      </label>
+      <div>
+        <input type="hidden" name="prize" value={prize ? `${prize} CB` : ''} />
+        <BracketPrizeInput value={prize} onChange={(value) => setPrize(value.replace(/\D/g, '').slice(0, 9))} />
+      </div>
       <label className="flex flex-col gap-1.5 text-sm font-medium sm:col-span-2">
         Start time (optional)
         <input name="startsAt" type="datetime-local" className={field} />

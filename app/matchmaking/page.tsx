@@ -3,6 +3,8 @@ import { PageHeader, Panel, EmptyState } from '@/components/panel'
 import { MatchmakingQueue } from '@/components/matchmaking-queue'
 import { MatchmakingHub } from '@/components/matchmaking-hub'
 import { PresenceRadar } from '@/components/presence-radar'
+import MatchScheduleCalendar from '@/components/matches/MatchScheduleCalendar'
+import HometownSyncBanner from '@/components/profile/HometownSyncBanner'
 import { getArenaTier, listChallenges } from '@/lib/arena/challenges'
 import { MatchHistory } from '@/components/rank-widgets'
 import { RankBadge } from '@/components/rank-badge'
@@ -33,6 +35,14 @@ export default async function MatchmakingPage({ searchParams }: { searchParams: 
       <Panel title="Open challenges" description="Accept a challenge to play it, or back a match to put your rating behind a player.">
         <MatchmakingHub challenges={challenges ?? []} viewerId={viewer?.userId ?? null} viewerTier={viewerTier} initialHigherOnly={higher === '1'} />
       </Panel>
+      {viewer ? (
+        <Panel title="Schedule a match" description="Pick an open date, set a wager in CloutBucks and share your ticket.">
+          <div className="flex flex-col gap-4">
+            <HometownSyncBanner userId={viewer.userId} />
+            <MatchScheduleCalendar userId={viewer.userId} />
+          </div>
+        </Panel>
+      ) : null}
       <div className="grid gap-6 xl:grid-cols-3">
         <Panel title="Find a match" className="xl:col-span-2">
           {viewer ? (

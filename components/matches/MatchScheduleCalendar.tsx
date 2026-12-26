@@ -251,3 +251,46 @@ export default function MatchScheduleCalendar({
                   Promote This Match Across All DreamGalaxyEst Platforms & Podcast — $10 / Week
                 </span>
                 <p className="mt-0.5 text-xs text-slate-300">
+                  Your ticket is featured on every DreamGalaxyEst channel and the weekly podcast.
+                </p>
+              </div>
+            </label>
+
+            {isPromoted ? (
+              <select
+                value={promoProvider}
+                onChange={(e) => setPromoProvider(e.target.value as "stripe" | "paypal")}
+                aria-label="Promotion payment provider"
+                className="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white"
+              >
+                <option value="stripe">Pay with Stripe</option>
+                <option value="paypal">Pay with PayPal</option>
+              </select>
+            ) : null}
+          </div>
+        </div>
+
+        {errorMsg ? (
+          <p role="alert" className="rounded-xl border border-rose-400/40 bg-rose-500/10 p-3 text-xs font-semibold text-rose-300">
+            {errorMsg}
+          </p>
+        ) : null}
+
+        {createdShareUrl ? (
+          <p className="rounded-xl border border-emerald-400/40 bg-emerald-500/10 p-3 text-xs font-semibold text-emerald-300">
+            Match ticket created! Share it: {createdShareUrl}
+          </p>
+        ) : null}
+
+        <button
+          type="submit"
+          disabled={submitting}
+          className="w-full rounded-xl bg-emerald-500 py-3 text-sm font-black uppercase tracking-wider text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+        >
+          {submitting ? "Scheduling..." : "Lock In Match Ticket"}
+        </button>
+      </form>
+    </div>
+  );
+}
+

@@ -28,6 +28,7 @@ import {
 import { BrandMark } from '@/components/brand-mark'
 import { CommandSearch } from '@/components/command-search'
 import { NotificationBell } from '@/components/notification-bell'
+import ClickableOnlineRoster from '@/components/radar/ClickableOnlineRoster'
 import { SettingsMenu } from '@/components/settings-menu'
 import { SignOutButton } from '@/components/sign-out-button'
 import { useQueue } from '@/components/queue-provider'
@@ -60,7 +61,7 @@ const SECONDARY: NavItem[] = [
 
 const ADMIN: NavItem = { href: '/admin', label: 'Admin', icon: ShieldCheck }
 
-export type HeaderViewer = { tag: string; avatar: string }
+export type HeaderViewer = { userId: string; tag: string; avatar: string }
 
 function isActive(pathname: string, href: string) {
   return href === '/' ? pathname === '/' : pathname.startsWith(href)
@@ -174,6 +175,8 @@ export function CosmicHeader({
             <span className="sr-only xl:hidden">players in queue</span>
           </Link>
 
+          {viewer ? <ClickableOnlineRoster currentUserId={viewer.userId} currentActivity="Browsing" /> : null}
+
           {viewer && fanMode ? (
             <Link
               href="/billing"
@@ -199,7 +202,7 @@ export function CosmicHeader({
 
           {viewer ? <NotificationBell /> : null}
           {viewer ? (
-            <SettingsMenu tag={viewer.tag} avatar={viewer.avatar} />
+            <SettingsMenu userId={viewer.userId} tag={viewer.tag} avatar={viewer.avatar} />
           ) : (
             <Link href="/sign-in" className="neon-btn !min-h-10 !px-4 !text-xs">
               Sign in

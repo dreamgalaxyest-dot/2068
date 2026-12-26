@@ -3,6 +3,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { Radio } from 'lucide-react'
 import { MatchCard } from '@/components/match-card'
+import { MatchTicketsBoard } from '@/components/matches/match-tickets-board'
 import { EmptyState, PageHeader } from '@/components/panel'
 import { getBackedMatchIds, listScheduledMatches, type ScheduledStatus } from '@/lib/scheduled-matches'
 import { cn } from '@/lib/utils'
@@ -73,6 +74,12 @@ export default async function MatchesPage({ searchParams }: { searchParams: Prom
       ) : (
         <EmptyState icon={Radio} title={VIEWS[view].empty} description="Hosts schedule matches from the crowdfund page." />
       )}
+      <section aria-labelledby="open-tickets-heading" className="flex flex-col gap-3">
+        <h2 id="open-tickets-heading" className="font-display text-lg font-semibold">
+          Open match tickets
+        </h2>
+        <MatchTicketsBoard viewerUserId={viewer?.userId} status="open" emptyMessage="No open match tickets right now." />
+      </section>
     </div>
   )
 }

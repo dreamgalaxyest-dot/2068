@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { Coins, Wallet } from 'lucide-react'
 import { PageHeader, Panel } from '@/components/panel'
+import CloutBucksEconomyHub from '@/components/wallet/CloutBucksEconomyHub'
 import { CloutBucksPurchase } from '@/components/stripe-buy-button'
 import { getWalletView } from '@/lib/arena/wallet-view'
 import { pool } from '@/lib/db'
@@ -51,6 +52,7 @@ export default async function WalletPage() {
           <p className="text-2xl font-semibold tabular-nums">{cb(wallet?.escrowCloutbucks ?? 0)} CB</p>
         </div>
       </div>
+      <CloutBucksEconomyHub userId={user.id} />
       <Panel id="buy-cloutbucks" title="Buy CloutBucks" description="Top up your CloutBucks balance with a secure Stripe checkout.">
         <CloutBucksPurchase />
       </Panel>

@@ -74,7 +74,7 @@ export default async function RootLayout({
             walletCents={wallet?.cloutbucksCents ?? null}
             viewer={
               viewer
-                ? { tag: viewer.tag, rating: viewer.totalPoints, tier: viewer.tier, mode: viewer.mode, avatar: viewer.avatar }
+                ? { userId: viewer.userId, tag: viewer.tag, rating: viewer.totalPoints, tier: viewer.tier, mode: viewer.mode, avatar: viewer.avatar }
                 : null
             }
           >
