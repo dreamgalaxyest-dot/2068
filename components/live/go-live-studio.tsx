@@ -1,13 +1,16 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
-import { Gamepad2, Link2, Radio } from 'lucide-react'
+import { Gamepad2, Link2, MonitorUp, Radio } from 'lucide-react'
 import { useLiveSession } from '@/hooks/use-live-session'
+import { supportsScreenShare } from '@/lib/live/live-session'
 import { ArenaBadges, CosmicBackdrop, DgGlowLogo } from './cosmic-arena'
 import { LiveStage } from './live-stage'
 
 type Panel = 'native' | 'external'
+
+const noopSubscribe = () => () => {}
 
 /**
  * Standalone Go Live. "Go Live" reuses the same `LiveSession` as in-match broadcasting in a solo room keyed
@@ -22,6 +25,8 @@ export function GoLiveStudio({ roomId, userName }: { roomId: string; userName: s
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [liveHref, setLiveHref] = useState<string | null>(null)
+  const [facecam, setFacecam] = useState(true)
+  const canShareScreen = useSyncExternalStore(noopSubscribe, supportsScreenShare, () => false)
 
   useEffect(() => {
     if (!userName) return
@@ -130,7 +135,42 @@ export function GoLiveStudio({ roomId, userName }: { roomId: string; userName: s
 
             {showGameShareForm ? (
               <div className="flex flex-col gap-3 rounded-2xl border border-white/10 bg-white/5 p-3 text-left backdrop-blur-xl">
+                {mode === 'native' && !liveHref ? (
+                  <div className="flex flex-col gap-2 border-b border-white/10 pb-3">
+                    <p className="text-sm font-bold">Share this screen</p>
+                    {canShareScreen ? (
+                      <>
+                        <p className="text-pretty text-xs text-zinc-300">
+                          Broadcast your screen, window or tab straight from DreamGalaxyEst, no other app needed.
+                        </p>
+                        <label className="flex items-center gap-2 text-xs font-semibold text-zinc-200">
+                          <input
+                            type="checkbox"
+                            checked={facecam}
+                            onChange={(e) => setFacecam(e.target.checked)}
+                            className="size-4 accent-[#22d3ee]"
+                          />
+                          Add my FaceCam
+                        </label>
+                        <button
+                          type="button"
+                          disabled={!ready}
+                          onClick={() => void session.goLive({ source: 'screen', facecam })}
+                          className="flex h-12 items-center justify-center gap-2 rounded-full bg-primary text-sm font-bold text-primary-foreground focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-60"
+                        >
+                          <MonitorUp className="size-5" aria-hidden />
+                          Share screen and go live
+                        </button>
+                      </>
+                    ) : (
+                      <p className="text-pretty text-xs text-zinc-300">
+                        This browser cannot capture its own screen, which is how iPhone and Android work. Use Twitch below instead.
+                      </p>
+                    )}
+                  </div>
+                ) : null}
                 <p className="text-pretty text-xs text-zinc-300">
+                  {mode === 'native' ? 'Or stream with Twitch. ' : ''}
                   Stream gameplay from iPhone or Android with Twitch&apos;s Stream Games (optional FaceCam), from PS5 or Xbox with
                   Twitch streaming, or from PC with OBS. Enter your Twitch channel and viewers watch it here with DG live chat.
                 </p>

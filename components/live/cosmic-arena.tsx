@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import { Coins, Eye, Swords } from 'lucide-react'
 import type { RankTier } from '@/lib/data'
+import { FullscreenToggle } from './fullscreen-toggle'
 import { cn } from '@/lib/utils'
 
 const TIER_STYLE: Record<RankTier, string> = {
@@ -138,23 +139,40 @@ export function CosmicFrame({ children, className }: { children: React.ReactNode
   )
 }
 
-/** Full cosmic stage: backdrop, side HUDs and the framed stream. */
+/**
+ * Full cosmic stage: backdrop, side HUDs and the framed stream. With `fullscreen` it shows a full screen
+ * button and, while active, drops the HUDs and padding so the stream fills the screen.
+ */
 export function CosmicArena({
   children,
   data,
   className,
+  fullscreen,
 }: {
   children: React.ReactNode
   data: ArenaHudData
   className?: string
+  fullscreen?: { active: boolean; onToggle: () => void }
 }) {
+  const theater = !!fullscreen?.active
   return (
-    <div className={cn('relative isolate flex w-full flex-1 items-center justify-center overflow-hidden bg-[#040712] md:px-6 md:py-12', className)}>
+    <div
+      className={cn(
+        'relative isolate flex w-full flex-1 items-center justify-center overflow-hidden bg-[#040712] md:px-6 md:py-12',
+        theater && 'min-h-0 md:p-0',
+        className,
+      )}
+    >
       <CosmicBackdrop />
-      <div className="flex w-full items-center justify-center gap-6">
-        <ArenaHud side="left" data={data} />
-        <CosmicFrame>{children}</CosmicFrame>
-        <ArenaHud side="right" data={data} />
+      <div className={cn('flex w-full items-center justify-center gap-6', theater && 'h-full')}>
+        <ArenaHud side="left" data={data} className={theater ? 'md:hidden' : undefined} />
+        <CosmicFrame className={cn(theater && 'h-full md:aspect-auto md:w-full md:max-w-none md:p-0')}>
+          {children}
+          {fullscreen ? (
+            <FullscreenToggle active={fullscreen.active} onToggle={fullscreen.onToggle} className="absolute top-3 right-3 z-40" />
+          ) : null}
+        </CosmicFrame>
+        <ArenaHud side="right" data={data} className={theater ? 'md:hidden' : undefined} />
       </div>
     </div>
   )

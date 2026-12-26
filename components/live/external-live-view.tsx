@@ -3,6 +3,8 @@
 import { useSyncExternalStore } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { StreamEmbed } from '@/components/stream-embed'
+import { PSEUDO_FULLSCREEN_CLASS, useFullscreen } from '@/hooks/use-fullscreen'
+import { cn } from '@/lib/utils'
 import { ArenaBadges, CosmicArena, type ArenaHudData } from './cosmic-arena'
 import { LiveChatPanel } from './live-chat-panel'
 import { PLATFORM_LABELS, type StreamSource } from '@/lib/stream-embed'
@@ -59,11 +61,23 @@ export function ExternalLiveView({
 }) {
   const label = PLATFORM_LABELS[source.platform]
   const useGamePlayer = gameShare && source.platform === 'twitch' && source.kind === 'channel'
+  const fullscreen = useFullscreen<HTMLDivElement>()
+  const theater = fullscreen.active
   return (
-    <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-      <div className="flex min-w-0 flex-col gap-3">
-        <div className="overflow-hidden rounded-2xl border border-[#22d3ee]/20">
-          <CosmicArena data={{ ...hud, live, modeLabel: gameShare ? 'Game Share' : 'Linked' }}>
+    <div
+      ref={fullscreen.ref}
+      className={cn(
+        'grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]',
+        theater && 'h-dvh w-screen gap-0 bg-[#040712] lg:grid-cols-[minmax(0,1fr)_20rem]',
+        fullscreen.pseudo && PSEUDO_FULLSCREEN_CLASS,
+      )}
+    >
+      <div className={cn('flex min-w-0 flex-col gap-3', theater && 'h-full min-h-0')}>
+        <div className={cn('flex flex-col overflow-hidden rounded-2xl border border-[#22d3ee]/20', theater && 'min-h-0 flex-1 rounded-none border-0')}>
+          <CosmicArena
+            data={{ ...hud, live, modeLabel: gameShare ? 'Game Share' : 'Linked' }}
+            fullscreen={{ active: fullscreen.active, onToggle: fullscreen.toggle }}
+          >
             {useGamePlayer ? (
               <GameSharePlayer channel={source.externalId} />
             ) : EMBEDDABLE.has(source.platform) ? (
@@ -81,7 +95,7 @@ export function ExternalLiveView({
             )}
           </CosmicArena>
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <div className={cn('flex flex-wrap items-center justify-between gap-2 text-sm', theater && 'hidden')}>
           <div className="flex flex-wrap items-center gap-3">
             <span className={live ? 'font-semibold text-primary' : 'text-muted-foreground'}>
               {live ? `Live on ${label}` : 'This stream has ended.'}
@@ -99,7 +113,9 @@ export function ExternalLiveView({
           </a>
         </div>
       </div>
-      <LiveChatPanel roomId={streamKey} signedIn={signedIn} />
+      <div className={cn(theater && 'hidden self-end bg-background p-2 lg:block')}>
+        <LiveChatPanel roomId={streamKey} signedIn={signedIn} />
+      </div>
     </div>
   )
 }

@@ -3,6 +3,8 @@
 import { MicOff, MonitorOff, Volume2, VolumeX } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { HealthLevel } from '@/lib/live/live-session'
+import { PSEUDO_FULLSCREEN_CLASS, useFullscreen } from '@/hooks/use-fullscreen'
+import { FullscreenToggle } from './fullscreen-toggle'
 import { HealthDot } from './health-panel'
 import { VideoSurface } from './video-surface'
 
@@ -34,13 +36,17 @@ export function FeedTile({
   const main = screen ?? camera
   const pip = screen ? camera : undefined
   const hasVideo = !!main?.getVideoTracks().length
+  const fullscreen = useFullscreen<HTMLElement>()
 
   return (
     <figure
+      ref={fullscreen.ref}
       className={cn(
         'relative aspect-video overflow-hidden rounded-xl border-2 bg-background transition-colors',
         live ? 'border-destructive shadow-[0_0_32px_-10px] shadow-destructive' : 'border-border',
         className,
+        fullscreen.active && 'aspect-auto h-dvh w-screen rounded-none border-0 bg-black',
+        fullscreen.pseudo && PSEUDO_FULLSCREEN_CLASS,
       )}
     >
       {hasVideo ? (
@@ -71,16 +77,21 @@ export function FeedTile({
         {micMuted ? <MicOff className="size-3.5 text-muted-foreground" aria-label="Microphone muted" /> : null}
       </figcaption>
 
-      {!local && onTogglePlayback && hasVideo ? (
-        <button
-          type="button"
-          onClick={onTogglePlayback}
-          aria-pressed={playbackMuted}
-          aria-label={playbackMuted ? `Unmute ${name}` : `Mute ${name}`}
-          className="absolute top-3 right-3 flex size-8 items-center justify-center rounded-md bg-background/80 text-foreground backdrop-blur transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-        >
-          {playbackMuted ? <VolumeX className="size-4" aria-hidden="true" /> : <Volume2 className="size-4" aria-hidden="true" />}
-        </button>
+      {hasVideo ? (
+        <div className="absolute top-3 right-3 flex items-center gap-2">
+          {!local && onTogglePlayback ? (
+            <button
+              type="button"
+              onClick={onTogglePlayback}
+              aria-pressed={playbackMuted}
+              aria-label={playbackMuted ? `Unmute ${name}` : `Mute ${name}`}
+              className="flex size-8 items-center justify-center rounded-md bg-background/80 text-foreground backdrop-blur transition-colors hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+            >
+              {playbackMuted ? <VolumeX className="size-4" aria-hidden="true" /> : <Volume2 className="size-4" aria-hidden="true" />}
+            </button>
+          ) : null}
+          <FullscreenToggle active={fullscreen.active} onToggle={fullscreen.toggle} className="size-8 [&_svg]:size-4" />
+        </div>
       ) : null}
     </figure>
   )
