@@ -6,6 +6,7 @@ import StreamingAvatar, {
   StreamingEvents,
   TaskType,
 } from "@heygen/streaming-avatar";
+import ConferenceWebRTCBridge from "@/components/admin/ConferenceWebRTCBridge";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -58,7 +59,7 @@ export default function AlienAIConferenceRoom() {
   const avatarVideoRef = useRef<HTMLVideoElement | null>(null);
   const [avatarLive, setAvatarLive] = useState(false);
   const [avatarConnecting, setAvatarConnecting] = useState(false);
-  const [avatarStatus, setAvatarStatus] = useState("Astra & Alien AI Ready • Tap for Live Lip-Sync");
+  const [avatarStatus, setAvatarStatus] = useState("Astra & Alien AI Online • Tap for Live Lip-Sync");
 
   const [cameraOn, setCameraOn] = useState(false);
   const founderVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -73,7 +74,7 @@ export default function AlienAIConferenceRoom() {
     {
       role: "assistant",
       content:
-        "Cosmic Boardroom active. Alien AI, Chief Executive Assistant Astra (Nuance Lab Engine), and specialists Vex, Kael, and Lyra are ready. Tap 'Start Live Avatar Video' or issue a directive below.",
+        "Cosmic Boardroom active. Alien AI, Chief Executive Assistant Astra (Nuance Lab Engine), and specialists Vex, Kael, and Lyra are ready. Tap 'Join WebRTC Room' for live voice/video/screen-share or issue a directive below.",
     },
   ]);
   const [input, setInput] = useState("");
@@ -102,7 +103,7 @@ export default function AlienAIConferenceRoom() {
       await avatarClientRef.current?.stopAvatar().catch(() => {});
       avatarClientRef.current = null;
       setAvatarLive(false);
-      setAvatarStatus("Astra & Alien AI Ready • Tap for Live Lip-Sync");
+      setAvatarStatus("Astra & Alien AI Online • Tap for Live Lip-Sync");
       return;
     }
 
@@ -285,4 +286,3 @@ export default function AlienAIConferenceRoom() {
         if (!res.ok) throw new Error(data.error || "Vex failed");
 
         setMessages([
-          ...updated,
