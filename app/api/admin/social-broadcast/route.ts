@@ -46,27 +46,29 @@ export async function POST(req: NextRequest) {
         const webhookUrl = PLATFORM_WEBHOOKS[key];
 
         if (!webhookUrl) {
-          results[key] =
-            key === "capcut"
-              ? "CapCut Script & Template Queued (Add DG_CAPCUT_WEBHOOK_URL for auto-sync)"
-              : "Ready (Add webhook URL in Vercel for auto-post)";
+          // Nothing was posted: say so, so an unconnected channel is never reported as sent.
+          results[key] = `Not sent: no webhook set (add DG_${key.toUpperCase()}_WEBHOOK_URL)`;
           return;
         }
 
-        const res = await fetch(webhookUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            platform: key,
-            brand: "DreamGalaxyEst",
-            dispatchedBy: commanderName,
-            caption,
-            shareUrl,
-            timestamp: new Date().toISOString(),
-          }),
-        });
-
-        results[key] = res.ok ? "Dispatched Live" : `Webhook Error (${res.status})`;
+        try {
+          const res = await fetch(webhookUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              platform: key,
+              brand: "DreamGalaxyEst",
+              dispatchedBy: commanderName,
+              caption,
+              shareUrl,
+              timestamp: new Date().toISOString(),
+            }),
+            signal: AbortSignal.timeout(10_000),
+          });
+          results[key] = res.ok ? "Sent" : `Failed (webhook returned ${res.status})`;
+        } catch {
+          results[key] = "Failed (webhook unreachable)";
+        }
       })
     );
 

@@ -285,8 +285,8 @@ export default function AlienAIConferenceRoom() {
 
   const MODE_TABS: { id: EngineMode; label: string }[] = [
     { id: "conference", label: "Weekly Conference Room" },
-    { id: "frontend_v0", label: "Front-End Studio (v0+)" },
-    { id: "backend_architect", label: "Back-End Architect (Claude/Cursor+)" },
+    { id: "frontend_v0", label: "Front-End Studio" },
+    { id: "backend_architect", label: "Back-End Architect" },
     { id: "nuance_lab", label: "Nuance Lab Engine" },
     { id: "marketing_engine", label: "Marketing, CapCut & Social" },
   ];

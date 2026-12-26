@@ -5,6 +5,7 @@ import { FintechError } from '@/lib/fintech/errors'
 import { requireArenaUser, respond, readJson } from '@/lib/fintech/http'
 import { CLOUTBUCK_UNITS, rankTierFor } from '@/lib/fintech/policy'
 import { convertPointsToCloutbucks } from '@/lib/fintech/points-convert'
+import { convertCbToPoints } from '@/lib/fintech/cb-to-points'
 import { lockWallet } from '@/lib/fintech/wallet'
 import { adjustWallet, postJournal } from '@/lib/fintech/ledger'
 import { centsFromDb } from '@/lib/fintech/money'
@@ -98,7 +99,15 @@ async function gift(sender: { id: string; name: string; email: string; admin: bo
 async function convert(user: { id: string; name: string; email: string; admin: boolean }, body: Record<string, unknown>) {
   const direction = body.direction
   if (direction === 'cb_to_points') {
-    throw new FintechError(501, 'Converting CloutBucks back into SR and BR is not available yet.', 'not_implemented')
+    const result = await convertCbToPoints(user, { cb: body.amount, requestId: body.requestId })
+    return {
+      ok: true,
+      cloutbucks_balance: result.cloutbucksBalance,
+      cloutbucks_spent: result.cbSpent,
+      sr_points: result.srPoints,
+      br_points: result.brPoints,
+      tier: rankTierFor(result.srPoints, result.brPoints),
+    }
   }
   if (direction !== 'points_to_cb') throw new FintechError(400, 'Choose a conversion direction.', 'invalid_input')
   // The hub sends one amount. It is spent from SR first, then BR, so the player never overdraws either pool.
