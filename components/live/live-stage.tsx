@@ -4,10 +4,14 @@ import { useCallback, useState } from 'react'
 import useSWR from 'swr'
 import { Eye, Mic, MicOff, RefreshCcw, Star, Video, VideoOff, X } from 'lucide-react'
 import { useImmersive } from '@/hooks/use-immersive'
+import { useFullscreen } from '@/hooks/use-fullscreen'
+import { cn } from '@/lib/utils'
 import { QUALITY_PRESETS } from '@/lib/live/types'
 import type { LiveSession, LiveState } from '@/lib/live/live-session'
 import type { RankTier } from '@/lib/data'
 import { ArenaHud, CosmicBackdrop, CosmicFrame } from './cosmic-arena'
+import { FullscreenToggle } from './fullscreen-toggle'
+import { MovableFacecam } from './movable-facecam'
 import { ChatFeed } from './stream-hud'
 import { PlayerProfileSheet } from './player-profile-sheet'
 import { VideoSurface } from './video-surface'
@@ -58,6 +62,8 @@ export function LiveStage({
   matchId?: string
 }) {
   useImmersive(true)
+  const fullscreen = useFullscreen<HTMLDivElement>()
+  const theater = fullscreen.active
   const [profile, setProfile] = useState<string | null>(null)
   const closeProfile = useCallback(() => setProfile(null), [])
   const { data: target } = useSWR(backHandle ? `/api/players/${encodeURIComponent(backHandle)}` : null, playerFetcher)
@@ -71,32 +77,39 @@ export function LiveStage({
     matchCount: telemetry?.matchCount ?? 0,
     viewers: state.viewerCount,
     live: true,
-    modeLabel: 'Camera',
+    modeLabel: state.localScreen ? 'Game Share' : 'Camera',
   }
 
   const camera = state.localCamera
+  const screen = state.localScreen
   const mirrorCamera = state.facing === 'user'
   const hasCamera = !!camera?.getVideoTracks().length
+  const screenWithFacecam = !!screen && hasCamera
 
   const end = () => session.endLive()
 
   return (
     <div
+      ref={fullscreen.ref}
       role="dialog"
       aria-modal="true"
       aria-label={title ?? 'Live broadcast'}
-      className="fixed inset-0 z-[60] isolate flex h-dvh w-screen items-center justify-center gap-6 overflow-hidden bg-[#040712] text-white md:px-6 md:py-12"
+      className={cn(
+        'fixed inset-0 z-[60] isolate flex h-dvh w-screen items-center justify-center gap-6 overflow-hidden bg-[#040712] text-white md:px-6 md:py-12',
+        theater && 'md:p-0',
+      )}
     >
       <CosmicBackdrop />
-      <ArenaHud side="left" data={hudData} />
-      <CosmicFrame className="h-full md:w-auto">
+      <ArenaHud side="left" data={hudData} className={theater ? 'md:hidden' : undefined} />
+      <CosmicFrame className={cn('h-full md:w-auto', theater && 'md:aspect-auto md:w-full md:max-w-none md:p-0')}>
       <VideoSurface
-        stream={camera}
+        stream={screen ?? camera}
         muted
-        mirrored={mirrorCamera}
-        label="Your live broadcast"
-        className="absolute inset-0 bg-black object-cover"
+        mirrored={!screen && mirrorCamera}
+        label={screen ? 'Your shared screen' : 'Your live broadcast'}
+        className={cn('absolute inset-0 bg-black', screen ? 'object-contain' : 'object-cover')}
       />
+      {screenWithFacecam ? <MovableFacecam stream={camera} mirrored={mirrorCamera} /> : null}
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex items-start justify-between gap-3 bg-gradient-to-b from-black/60 to-transparent px-3 pb-10 pt-[calc(0.75rem+env(safe-area-inset-top))]">
         <div className="pointer-events-auto flex items-start gap-2">
@@ -114,13 +127,14 @@ export function LiveStage({
             </div>
           </div>
         </div>
-        <div className="pointer-events-auto">
+        <div className="pointer-events-auto flex items-center gap-2">
+          <FullscreenToggle active={fullscreen.active} onToggle={fullscreen.toggle} />
           <GalaxyWatermark />
         </div>
       </div>
 
       {state.notice ? (
-        <p role="status" className="absolute inset-x-4 top-[calc(5.5rem+env(safe-area-inset-top))] z-20 mr-28 rounded-xl bg-black/70 px-3 py-2 text-pretty text-xs text-amber-200">
+        <p role="status" className="absolute inset-x-4 top-[calc(5.5rem+env(safe-area-inset-top))] z-20 mr-32 rounded-xl bg-black/70 px-3 py-2 text-pretty text-xs text-amber-200">
           {state.notice}
         </p>
       ) : null}
@@ -181,7 +195,7 @@ export function LiveStage({
       </div>
 
       </CosmicFrame>
-      <ArenaHud side="right" data={hudData} />
+      <ArenaHud side="right" data={hudData} className={theater ? 'md:hidden' : undefined} />
 
       <PlayerProfileSheet handle={profile} onClose={closeProfile} matchId={matchId} />
     </div>

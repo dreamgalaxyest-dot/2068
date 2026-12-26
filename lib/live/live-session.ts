@@ -36,9 +36,17 @@ export type CameraFacing = 'user' | 'environment'
 
 export type GoLiveOptions = {
   facing?: CameraFacing
+  /** 'camera' broadcasts the camera (Go Live); 'screen' captures this device's screen natively (Go Live Game Share). */
+  source?: 'camera' | 'screen'
+  /** With a screen source, also open the camera as a movable FaceCam. Without it only the microphone is added. */
+  facecam?: boolean
 }
 
-/** Gameplay is broadcast through Twitch (Go Live Game Share); the native broadcast only ever captures the camera. */
+/** True where the browser can capture its own screen (desktop browsers). iPhone and Android browsers cannot. */
+export function supportsScreenShare() {
+  return typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
+}
+
 export type RemoteFeed = { screen?: MediaStream; camera?: MediaStream }
 
 export type LiveState = {
@@ -58,6 +66,8 @@ export type LiveState = {
   /** Which physical camera is capturing: the selfie camera ('user') or the outward one ('environment'). */
   facing: CameraFacing
   localCamera?: MediaStream
+  /** The captured screen while broadcasting Game Share natively. */
+  localScreen?: MediaStream
   remotes: Record<string, RemoteFeed>
   links: Record<string, LinkHealth>
 }
@@ -210,28 +220,65 @@ export class LiveSession {
     this.set({ goingLive: true, error: undefined, notice: undefined, facing })
     const q = preset(this.state.quality)
 
-    const camera = await this.openCamera(facing, q)
+    const sharing = options.source === 'screen'
+    let screen: MediaStream | null = null
+    if (sharing) {
+      screen = await this.openScreen(q)
+      if (!screen) {
+        this.set({
+          goingLive: false,
+          notice: supportsScreenShare()
+            ? 'Screen share was cancelled. Pick a screen, window or tab to share and try again.'
+            : 'This browser cannot capture its own screen. Use Twitch Stream Games on your phone, console Twitch streaming, or OBS on PC and enter your Twitch channel instead.',
+        })
+        return
+      }
+    }
 
-    if (!camera) {
+    const camera = sharing && !options.facecam ? await this.openMicrophone() : await this.openCamera(facing, q)
+
+    if (!camera && !screen) {
       this.set({ goingLive: false, notice: 'Allow camera and microphone access to go live.' })
       return
     }
 
-    camera.getVideoTracks().forEach((t) => (t.contentHint = 'motion'))
-    camera.getAudioTracks().forEach((t) => (t.enabled = this.state.micOn))
-    camera.getVideoTracks().forEach((t) => (t.enabled = this.state.cameraOn))
+    camera?.getVideoTracks().forEach((t) => (t.contentHint = 'motion'))
+    camera?.getAudioTracks().forEach((t) => (t.enabled = this.state.micOn))
+    camera?.getVideoTracks().forEach((t) => (t.enabled = this.state.cameraOn))
+    screen?.getVideoTracks().forEach((t) => {
+      t.contentHint = 'motion'
+      // The browser's own "Stop sharing" button ends the broadcast instead of leaving viewers on a frozen frame.
+      t.addEventListener('ended', () => this.endLive(), { once: true })
+    })
 
-    this.set({ localCamera: camera, live: true, goingLive: false })
+    this.set({ localCamera: camera ?? undefined, localScreen: screen ?? undefined, live: true, goingLive: false })
     this.links.forEach((link) => this.attachLocal(link))
     await this.publishStreamKind()
-    void this.patchSelf({ muted: !this.state.micOn || !camera.getAudioTracks().length })
+    void this.patchSelf({ muted: !this.state.micOn || !camera?.getAudioTracks().length })
+    if (sharing && !camera?.getAudioTracks().length) {
+      this.set({ notice: 'Your microphone is unavailable, so viewers only hear shared audio.' })
+    }
   }
 
   endLive() {
     if (!this.state.live) return
     this.stopLocalTracks()
-    this.set({ live: false, localCamera: undefined })
+    this.set({ live: false, localCamera: undefined, localScreen: undefined })
     void this.publishStreamKind()
+  }
+
+  private openScreen(q: QualityPreset) {
+    if (!supportsScreenShare()) return Promise.resolve(null)
+    return navigator.mediaDevices
+      .getDisplayMedia({
+        video: { frameRate: { ideal: q.frameRate }, width: { ideal: q.width }, height: { ideal: q.height } },
+        audio: true,
+      })
+      .catch(() => null)
+  }
+
+  private openMicrophone() {
+    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => null)
   }
 
   private openCamera(facing: CameraFacing, q: QualityPreset) {
@@ -320,11 +367,20 @@ export class LiveSession {
     this.state.localCamera
       ?.getVideoTracks()
       .forEach((t) => void t.applyConstraints({ width: { ideal: Math.min(q.width, 1280) }, height: { ideal: Math.min(q.height, 720) } }).catch(() => {}))
+    this.state.localScreen
+      ?.getVideoTracks()
+      .forEach(
+        (t) =>
+          void t
+            .applyConstraints({ frameRate: { ideal: q.frameRate }, width: { ideal: q.width }, height: { ideal: q.height } })
+            .catch(() => {}),
+      )
     this.links.forEach((link) => void this.applyEncodings(link))
   }
 
   private stopLocalTracks() {
-    this.state.localCamera?.getTracks().forEach((track) => {
+    const tracks = [...(this.state.localCamera?.getTracks() ?? []), ...(this.state.localScreen?.getTracks() ?? [])]
+    tracks.forEach((track) => {
       track.stop()
       this.detachTrack(track)
     })
@@ -332,7 +388,9 @@ export class LiveSession {
 
   private currentStreamKind(): StreamKind {
     if (!this.state.live) return 'none'
-    return this.state.localCamera?.getVideoTracks().length && this.state.cameraOn ? 'camera' : 'none'
+    const facecam = !!this.state.localCamera?.getVideoTracks().length && this.state.cameraOn
+    if (this.state.localScreen) return facecam ? 'screen+camera' : 'screen'
+    return facecam ? 'camera' : 'none'
   }
 
   private publishStreamKind() {
@@ -437,9 +495,13 @@ export class LiveSession {
 
   private attachLocal(link: PeerLink) {
     const meta: StreamMeta = { streams: {} }
-    const stream = this.state.localCamera
-    if (stream) {
-      meta.streams[stream.id] = 'camera'
+    const streams: [MediaStream | undefined, 'screen' | 'camera'][] = [
+      [this.state.localScreen, 'screen'],
+      [this.state.localCamera, 'camera'],
+    ]
+    for (const [stream, kind] of streams) {
+      if (!stream) continue
+      meta.streams[stream.id] = kind
       for (const track of stream.getTracks()) {
         if (!link.senders.has(track)) link.senders.set(track, link.pc.addTrack(track, stream))
       }
@@ -463,8 +525,9 @@ export class LiveSession {
       if (track.kind !== 'video') continue
       const params = sender.getParameters()
       if (!params.encodings?.length) continue
-      params.encodings[0].maxBitrate = q.cameraKbps * 1000
-      params.encodings[0].maxFramerate = 30
+      const isScreen = !!this.state.localScreen?.getVideoTracks().includes(track)
+      params.encodings[0].maxBitrate = (isScreen ? q.screenKbps : q.cameraKbps) * 1000
+      params.encodings[0].maxFramerate = isScreen ? q.frameRate : 30
       await sender.setParameters(params).catch(() => {})
     }
   }
