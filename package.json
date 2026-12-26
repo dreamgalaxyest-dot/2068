@@ -9,9 +9,10 @@
     "start": "next start",
     "lint": "eslint .",
     "db:setup": "tsx scripts/setup-db.ts"
-  },    "@heygen/streaming-avatar": "^2.0.13",
+  },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
+    "@heygen/streaming-avatar": "2.0.13",
     "@better-auth/passkey": "1.7.31",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
@@ -56,3 +57,4 @@
     "tsx": "^4.23.16",
     "typescript": "5.7.3"
   }
+}
