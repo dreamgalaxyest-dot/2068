@@ -2,14 +2,22 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 
+// Same thresholds as lib/fintech/policy.ts (ARENA_RANK_TIERS), so the preview matches the server result.
+const TIER_STEPS: { tier: string; min: number }[] = [
+  { tier: "God", min: 3100 },
+  { tier: "King", min: 2700 },
+  { tier: "Prince", min: 2300 },
+  { tier: "Knight", min: 1900 },
+  { tier: "Nobleman", min: 1500 },
+  { tier: "Commoner", min: 1100 },
+  { tier: "Beggar", min: 0 },
+];
+
+// Points -> CB doubles; CB -> points halves. Matches lib/fintech/conversion-rates.ts.
+const CB_PER_POINT = 2;
+
 function calculateTierPreview(totalPoints: number): string {
-  if (totalPoints >= 3000) return "Supernova";
-  if (totalPoints >= 2600) return "Nebula";
-  if (totalPoints >= 2200) return "Diamond";
-  if (totalPoints >= 1800) return "Platinum";
-  if (totalPoints >= 1400) return "Gold";
-  if (totalPoints >= 1000) return "Silver";
-  return "Bronze";
+  return (TIER_STEPS.find((t) => totalPoints >= t.min) ?? TIER_STEPS[TIER_STEPS.length - 1]).tier;
 }
 
 export default function CloutBucksEconomyHub({ userId }: { userId: string }) {
@@ -34,7 +42,7 @@ export default function CloutBucksEconomyHub({ userId }: { userId: string }) {
 
   const loadBalances = async () => {
     if (!userId) return;
-    const res = await fetch(`/api/wallet/economy?userId=${encodeURIComponent(userId)}`);
+    const res = await fetch(`/api/wallet/economy`);
     const data = await res.json();
     if (data.profile) {
       setSrPoints(Number(data.profile.sr_points || 0));
@@ -57,18 +65,23 @@ export default function CloutBucksEconomyHub({ userId }: { userId: string }) {
   const preview = useMemo(() => {
     const amt = Math.max(0, Math.floor(Number(convertAmount) || 0));
     if (direction === "points_to_cb") {
-      const remaining = Math.max(0, totalPoints - amt);
+      // Spend points, receive 2 CB per point.
+      const spent = Math.min(amt, totalPoints);
+      const remaining = totalPoints - spent;
       return {
         remainingPoints: remaining,
         projectedTier: calculateTierPreview(remaining),
-        resultingCb: availableCb + amt,
+        resultingCb: availableCb + spent * CB_PER_POINT,
       };
     } else {
-      const nextTotal = totalPoints + amt;
+      // Spend CB, receive 1 point per 2 CB (half rate). Only whole points are granted.
+      const spendCb = Math.min(amt, Math.floor(availableCb));
+      const points = Math.floor(spendCb / CB_PER_POINT);
+      const nextTotal = totalPoints + points;
       return {
         remainingPoints: nextTotal,
         projectedTier: calculateTierPreview(nextTotal),
-        resultingCb: Math.max(0, availableCb - amt),
+        resultingCb: availableCb - spendCb,
       };
     }
   }, [direction, convertAmount, totalPoints, availableCb]);
@@ -83,7 +96,7 @@ export default function CloutBucksEconomyHub({ userId }: { userId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "convert",
-          userId,
+          requestId: crypto.randomUUID().replace(/-/g, ""),
           direction,
           amount: convertAmount,
           rate: 1.0,
@@ -117,7 +130,7 @@ export default function CloutBucksEconomyHub({ userId }: { userId: string }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "gift",
-          userId,
+          requestId: crypto.randomUUID().replace(/-/g, ""),
           recipientGamertag: recipientTag,
           amountCb: giftAmount,
           note: giftNote,

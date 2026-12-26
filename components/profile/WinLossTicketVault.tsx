@@ -12,9 +12,10 @@ export default function WinLossTicketVault({ userId }: { userId: string }) {
   useEffect(() => {
     if (!userId) return;
     setLoading(true);
-    fetch(`/api/matches/tickets?userId=${encodeURIComponent(userId)}&status=settled`)
+    fetch(`/api/matches/tickets?mine=1&status=settled`)
       .then((res) => res.json())
       .then((data) => setTickets(data.tickets || []))
+      .catch(() => setTickets([]))
       .finally(() => setLoading(false));
   }, [userId]);
 
