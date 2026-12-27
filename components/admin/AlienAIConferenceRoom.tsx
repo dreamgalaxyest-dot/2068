@@ -1,12 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import StreamingAvatar, {
-  AvatarQuality,
-  StreamingEvents,
-  TaskType,
-} from "@heygen/streaming-avatar";
-import ConferenceWebRTCBridge from "@/components/admin/ConferenceWebRTCBridge";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import StreamingAvatar, { AvatarQuality, StreamingEvents, TaskType } from "@heygen/streaming-avatar";
+import ConferenceWebRTCBridge, { type SpeechRequest } from "@/components/admin/ConferenceWebRTCBridge";
 
 interface ChatMessage {
   role: "user" | "assistant";
@@ -25,264 +21,510 @@ type EngineMode =
   | "nuance_lab"
   | "frontend_v0"
   | "backend_architect"
+  | "referee_escrow"
   | "marketing_engine";
 
-const SOCIAL_PLATFORMS = [
-  { id: "youtube", name: "YouTube", handle: "DreamGalaxyEst TV", color: "border-rose-500/40 text-rose-300" },
-  { id: "instagram", name: "Instagram", handle: "@dreamgalaxyest", color: "border-pink-500/40 text-pink-300" },
-  { id: "tiktok", name: "TikTok", handle: "@dreamgalaxyest", color: "border-cyan-500/40 text-cyan-300" },
-  { id: "kick", name: "Kick", handle: "https://kick.com", color: "border-emerald-500/40 text-emerald-300" },
-  { id: "twitch", name: "Twitch", handle: "twitch.tv/dreamgalaxyest", color: "border-purple-500/40 text-purple-300" },
-  { id: "capcut", name: "CapCut", handle: "DG Studio Templates", color: "border-amber-400/40 text-amber-300" },
+const MODES: { id: EngineMode; label: string }[] = [
+  { id: "conference", label: "Conference" },
+  { id: "nuance_lab", label: "Astra / Nuance Lab" },
+  { id: "frontend_v0", label: "Vex / Front-end" },
+  { id: "backend_architect", label: "Vex / Back-end" },
+  { id: "referee_escrow", label: "Kael / Referee" },
+  { id: "marketing_engine", label: "Lyra / Marketing" },
 ];
 
-export default function AlienAIConferenceRoom() {
-  const [commanderName, setCommanderName] = useState("Alien AI");
-  const [chiefName, setChiefName] = useState("Astra (Chief Executive & Nuance Lab Director)");
-  const [assistants, setAssistants] = useState<AssistantNames>({
+const SOCIAL_PLATFORMS = [
+  { id: "youtube", name: "YouTube" },
+  { id: "instagram", name: "Instagram" },
+  { id: "tiktok", name: "TikTok" },
+  { id: "kick", name: "Kick" },
+  { id: "twitch", name: "Twitch" },
+  { id: "capcut", name: "CapCut" },
+];
+
+const DEFAULT_NAMES = {
+  commander: "Alien AI",
+  chief: "Astra (Chief Executive & Nuance Lab Director)",
+  assistants: {
     architect: "Vex (Front-End & Back-End Builder)",
     referee: "Kael (Galactic Referee & Escrow Guard)",
     marketing: "Lyra (Marketing, CapCut & Social Director)",
+  } satisfies AssistantNames,
+};
+
+const NAMES_KEY = "dg_alien_names_v2";
+const MAX_HISTORY = 12;
+const AVATAR_IDLE_STATUS = "Avatar offline. Start it for live lip-sync.";
+
+const WELCOME: ChatMessage = {
+  role: "assistant",
+  content:
+    "Boardroom ready. Alien AI, Astra and the specialists Vex, Kael and Lyra are standing by. Pick an engine below or name an assistant in your message.",
+};
+
+function readStoredNames() {
+  try {
+    const raw = localStorage.getItem(NAMES_KEY);
+    if (!raw) return DEFAULT_NAMES;
+    const parsed = JSON.parse(raw) as Partial<typeof DEFAULT_NAMES>;
+    const text = (v: unknown, fallback: string) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 80) : fallback);
+    return {
+      commander: text(parsed.commander, DEFAULT_NAMES.commander),
+      chief: text(parsed.chief, DEFAULT_NAMES.chief),
+      assistants: {
+        architect: text(parsed.assistants?.architect, DEFAULT_NAMES.assistants.architect),
+        referee: text(parsed.assistants?.referee, DEFAULT_NAMES.assistants.referee),
+        marketing: text(parsed.assistants?.marketing, DEFAULT_NAMES.assistants.marketing),
+      },
+    };
+  } catch {
+    return DEFAULT_NAMES;
+  }
+}
+
+async function postJson<T>(url: string, payload: unknown, signal?: AbortSignal): Promise<T> {
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal,
   });
+  const data = (await res.json().catch(() => null)) as (T & { error?: string }) | null;
+  if (!res.ok || !data) throw new Error(data?.error || `Request failed (${res.status}).`);
+  return data;
+}
+
+export default function AlienAIConferenceRoom() {
+  const [commanderName, setCommanderName] = useState(DEFAULT_NAMES.commander);
+  const [chiefName, setChiefName] = useState(DEFAULT_NAMES.chief);
+  const [assistants, setAssistants] = useState<AssistantNames>(DEFAULT_NAMES.assistants);
   const [editingNames, setEditingNames] = useState(false);
 
-  const [connectedSocials, setConnectedSocials] = useState<Record<string, boolean>>({
-    youtube: true,
-    instagram: true,
-    tiktok: true,
-    kick: true,
-    twitch: true,
-    capcut: true,
-  });
+  const [mode, setMode] = useState<EngineMode>("conference");
+  const [allowSettlement, setAllowSettlement] = useState(false);
+  const [allowPublish, setAllowPublish] = useState(false);
+
+  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME]);
+  const [input, setInput] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [speech, setSpeech] = useState<SpeechRequest | null>(null);
+  const speechIdRef = useRef(0);
+  const frameSourceRef = useRef<(() => string | null) | null>(null);
+  const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+  const requestRef = useRef<AbortController | null>(null);
 
   const avatarClientRef = useRef<StreamingAvatar | null>(null);
   const avatarVideoRef = useRef<HTMLVideoElement | null>(null);
   const [avatarLive, setAvatarLive] = useState(false);
   const [avatarConnecting, setAvatarConnecting] = useState(false);
-  const [avatarStatus, setAvatarStatus] = useState("Astra & Alien AI Online • Tap for Live Lip-Sync");
+  const [avatarStatus, setAvatarStatus] = useState(AVATAR_IDLE_STATUS);
 
-  const [cameraOn, setCameraOn] = useState(false);
-  const founderVideoRef = useRef<HTMLVideoElement | null>(null);
-  const founderStreamRef = useRef<MediaStream | null>(null);
-
-  const [mode, setMode] = useState<EngineMode>("conference");
   const [broadcastText, setBroadcastText] = useState("");
+  const [connectedSocials, setConnectedSocials] = useState<Record<string, boolean>>(
+    Object.fromEntries(SOCIAL_PLATFORMS.map((s) => [s.id, true])),
+  );
   const [broadcastStatus, setBroadcastStatus] = useState<string | null>(null);
   const [broadcasting, setBroadcasting] = useState(false);
 
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      role: "assistant",
-      content:
-        "Cosmic Boardroom active. Alien AI, Chief Executive Assistant Astra (Nuance Lab Engine), and specialists Vex, Kael, and Lyra are ready. Tap 'Join WebRTC Room' for live voice/video/screen-share or issue a directive below.",
-    },
-  ]);
-  const [input, setInput] = useState("");
-  const [loading, setLoading] = useState(false);
-
   useEffect(() => {
-    try {
-      const savedCommander = localStorage.getItem("dg_alien_commander_name");
-      const savedChief = localStorage.getItem("dg_alien_chief_name");
-      const savedAssistants = localStorage.getItem("dg_alien_assistants");
-      if (savedCommander) setCommanderName(savedCommander);
-      if (savedChief) setChiefName(savedChief);
-      if (savedAssistants) setAssistants(JSON.parse(savedAssistants));
-    } catch {}
+    // Stored names are only readable in the browser, so apply them after hydration.
+    const frame = requestAnimationFrame(() => {
+      const stored = readStoredNames();
+      setCommanderName(stored.commander);
+      setChiefName(stored.chief);
+      setAssistants(stored.assistants);
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
 
-  const saveCustomNames = () => {
-    localStorage.setItem("dg_alien_commander_name", commanderName);
-    localStorage.setItem("dg_alien_chief_name", chiefName);
-    localStorage.setItem("dg_alien_assistants", JSON.stringify(assistants));
+  useEffect(() => {
+    transcriptEndRef.current?.scrollIntoView({ block: "end" });
+  }, [messages, loading]);
+
+  useEffect(() => {
+    return () => {
+      requestRef.current?.abort();
+      avatarClientRef.current?.stopAvatar().catch(() => {});
+    };
+  }, []);
+
+  const handleFrameSource = useCallback((capture: (() => string | null) | null) => {
+    frameSourceRef.current = capture;
+  }, []);
+
+  const saveNames = () => {
+    try {
+      localStorage.setItem(NAMES_KEY, JSON.stringify({ commander: commanderName, chief: chiefName, assistants }));
+    } catch {
+      // Names still apply for this session if storage is blocked.
+    }
     setEditingNames(false);
   };
 
-  const toggleLiveAvatar = async () => {
-    if (avatarLive) {
+  const toggleAvatar = async () => {
+    if (avatarLive || avatarConnecting) {
       await avatarClientRef.current?.stopAvatar().catch(() => {});
       avatarClientRef.current = null;
       setAvatarLive(false);
-      setAvatarStatus("Astra & Alien AI Online • Tap for Live Lip-Sync");
+      setAvatarConnecting(false);
+      setAvatarStatus(AVATAR_IDLE_STATUS);
       return;
     }
 
     setAvatarConnecting(true);
-    setAvatarStatus("Establishing Quantum WebRTC Video Link...");
-
+    setAvatarStatus("Connecting avatar...");
     try {
-      const tokenRes = await fetch("/api/admin/avatar-token", { method: "POST" });
-      const tokenData = await tokenRes.json();
-      if (!tokenRes.ok || !tokenData.token) {
-        throw new Error(tokenData.error || "Could not get HeyGen token");
-      }
-
-      const avatar = new StreamingAvatar({ token: tokenData.token });
+      const { token, avatarId } = await postJson<{ token: string; avatarId: string }>("/api/admin/avatar-token", {});
+      const avatar = new StreamingAvatar({ token });
       avatarClientRef.current = avatar;
 
-      avatar.on(StreamingEvents.STREAM_READY, (event: any) => {
+      avatar.on(StreamingEvents.STREAM_READY, (event: { detail?: MediaStream }) => {
         if (avatarVideoRef.current && event.detail) {
           avatarVideoRef.current.srcObject = event.detail;
           avatarVideoRef.current.play().catch(() => {});
         }
         setAvatarLive(true);
         setAvatarConnecting(false);
-        setAvatarStatus("LIVE • Lip-Sync & Voice Active");
+        setAvatarStatus("Live. Replies are spoken by the avatar.");
       });
-
       avatar.on(StreamingEvents.STREAM_DISCONNECTED, () => {
+        avatarClientRef.current = null;
         setAvatarLive(false);
         setAvatarConnecting(false);
-        setAvatarStatus("Stream Disconnected");
+        setAvatarStatus("Avatar disconnected.");
       });
 
-      await avatar.createStartAvatar({
-        quality: AvatarQuality.High,
-        avatarName: tokenData.avatarId,
-      });
-    } catch (err: any) {
+      await avatar.createStartAvatar({ quality: AvatarQuality.High, avatarName: avatarId });
+    } catch (err) {
+      avatarClientRef.current = null;
+      setAvatarLive(false);
       setAvatarConnecting(false);
-      setAvatarStatus(`Avatar Alert: ${err.message}`);
+      setAvatarStatus(err instanceof Error ? err.message : "Could not start the avatar.");
     }
   };
 
-  const speakThroughAvatar = async (text: string) => {
-    if (!avatarLive || !avatarClientRef.current) return;
-    const cleanSpeech = text
-      .replace(/```[\s\S]*?```/g, "I have generated the code block in the conference transcript for your review.")
-      .replace(/[*#_`>-]/g, "")
-      .slice(0, 600);
-
-    try {
-      await avatarClientRef.current.speak({
-        text: cleanSpeech,
-        taskType: TaskType.REPEAT,
-      });
-    } catch {}
-  };
-
-  const toggleFounderCamera = async () => {
-    if (cameraOn) {
-      founderStreamRef.current?.getTracks().forEach((t) => t.stop());
-      founderStreamRef.current = null;
-      setCameraOn(false);
+  const speak = async (text: string) => {
+    const client = avatarClientRef.current;
+    if (avatarLive && client) {
+      const spoken = text
+        .replace(/```[\s\S]*?```/g, "I put the code in the transcript.")
+        .replace(/https?:\/\/\S+/g, "link")
+        .replace(/[*#_`>|~-]+/g, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 600);
+      if (spoken) await client.speak({ text: spoken, taskType: TaskType.REPEAT }).catch(() => {});
       return;
     }
-
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-      founderStreamRef.current = stream;
-      setCameraOn(true);
-      setTimeout(() => {
-        if (founderVideoRef.current) founderVideoRef.current.srcObject = stream;
-      }, 50);
-    } catch {
-      alert("Allow camera permission in your browser so Astra & Alien AI can see you during meetings.");
-    }
+    speechIdRef.current += 1;
+    setSpeech({ id: speechIdRef.current, text });
   };
 
-  useEffect(() => {
-    return () => {
-      avatarClientRef.current?.stopAvatar().catch(() => {});
-      founderStreamRef.current?.getTracks().forEach((t) => t.stop());
-    };
-  }, []);
-
-  const captureFounderFrame = (): string | null => {
-    if (!cameraOn || !founderVideoRef.current) return null;
-    try {
-      const canvas = document.createElement("canvas");
-      canvas.width = 480;
-      canvas.height = 360;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) return null;
-      ctx.drawImage(founderVideoRef.current, 0, 0, canvas.width, canvas.height);
-      return canvas.toDataURL("image/jpeg", 0.7);
-    } catch {
-      return null;
-    }
-  };
-
-  const triggerSocialBroadcast = async () => {
-    const activeIds = Object.entries(connectedSocials)
-      .filter(([, isOn]) => isOn)
-      .map(([id]) => id);
-
-    if (!broadcastText.trim() || activeIds.length === 0) return;
+  const sendBroadcast = async () => {
+    const platforms = SOCIAL_PLATFORMS.filter((s) => connectedSocials[s.id]).map((s) => s.id);
+    const caption = broadcastText.trim();
+    if (!caption || platforms.length === 0 || broadcasting) return;
 
     setBroadcasting(true);
     setBroadcastStatus(null);
     try {
-      const res = await fetch("/api/admin/social-broadcast", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          platforms: activeIds,
-          caption: broadcastText.trim(),
-          commanderName,
-        }),
+      const data = await postJson<{ results: Record<string, string> }>("/api/admin/social-broadcast", {
+        platforms,
+        caption,
+        commanderName,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Broadcast failed");
-
-      const summary = Object.entries(data.results || {})
-        .map(([k, v]) => `${k.toUpperCase()}: ${v}`)
-        .join(" • ");
-      setBroadcastStatus(summary);
-      setBroadcastText("");
-    } catch (err: any) {
-      setBroadcastStatus(`Alert: ${err.message}`);
+      setBroadcastStatus(
+        Object.entries(data.results)
+          .map(([platform, result]) => `${platform.toUpperCase()}: ${result}`)
+          .join(" | "),
+      );
+      if (Object.values(data.results).every((r) => r === "Sent")) setBroadcastText("");
+    } catch (err) {
+      setBroadcastStatus(err instanceof Error ? err.message : "Broadcast failed.");
     } finally {
       setBroadcasting(false);
     }
   };
 
-  const sendMessage = async (presetPrompt?: string) => {
-    const text = (presetPrompt ?? input).trim();
+  const sendMessage = async () => {
+    const text = input.trim();
     if (!text || loading) return;
 
-    const activeSocialList = SOCIAL_PLATFORMS.filter((s) => connectedSocials[s.id])
-      .map((s) => s.name)
-      .join(", ");
-
-    const updated: ChatMessage[] = [...messages, { role: "user", content: text }];
-    setMessages(updated);
+    const history: ChatMessage[] = [...messages, { role: "user", content: text }];
+    setMessages(history);
     setInput("");
     setLoading(true);
+    window.speechSynthesis?.cancel();
+
+    const controller = new AbortController();
+    requestRef.current = controller;
 
     try {
-      if (mode === "nuance_lab" || /\b(astra|nuance lab|organize|audit repo)\b/i.test(text)) {
-        const res = await fetch("/api/admin/astra-chief", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            task: text,
-            commanderName,
-            chiefName,
-            assistants,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Astra failed");
+      const names = { commanderName, chiefName, assistants };
+      const mention = (re: RegExp) => re.test(text);
+      const target: EngineMode =
+        mode !== "conference"
+          ? mode
+          : mention(/\b(astra|nuance lab)\b/i)
+            ? "nuance_lab"
+            : mention(/\bvex\b/i)
+              ? "frontend_v0"
+              : mention(/\bkael\b/i)
+                ? "referee_escrow"
+                : mention(/\blyra\b/i)
+                  ? "marketing_engine"
+                  : "conference";
 
-        setMessages([
-          ...updated,
-          { role: "assistant", content: data.reply, engine: `${chiefName} • Nuance Lab` },
-        ]);
-        await speakThroughAvatar(data.reply);
-        return;
+      let reply: string;
+      let engine: string;
+
+      if (target === "nuance_lab") {
+        const data = await postJson<{ reply: string }>("/api/admin/astra-chief", { task: text, ...names }, controller.signal);
+        reply = data.reply;
+        engine = `${chiefName} | Nuance Lab`;
+      } else if (target === "frontend_v0" || target === "backend_architect") {
+        const data = await postJson<{ reply: string }>(
+          "/api/admin/vex-builder",
+          { task: text, mode: target, assistantName: assistants.architect },
+          controller.signal,
+        );
+        reply = data.reply;
+        engine = `${assistants.architect} | Pull requests only`;
+      } else if (target === "referee_escrow") {
+        const data = await postJson<{ reply: string }>(
+          "/api/admin/kael-referee",
+          { task: text, assistantName: assistants.referee, allowSettlement },
+          controller.signal,
+        );
+        reply = data.reply;
+        engine = `${assistants.referee} | ${allowSettlement ? "Settlement enabled" : "Audit only"}`;
+      } else if (target === "marketing_engine") {
+        const data = await postJson<{ reply: string }>(
+          "/api/admin/lyra-marketing",
+          { task: text, assistantName: assistants.marketing, allowPublish },
+          controller.signal,
+        );
+        reply = data.reply;
+        engine = `${assistants.marketing} | ${allowPublish ? "Publishing enabled" : "Draft only"}`;
+      } else {
+        const turns = history
+          .slice(-MAX_HISTORY)
+          .filter((m, i, arr) => !(i === 0 && m.role === "assistant" && arr.length > 1))
+          .map(({ role, content }) => ({ role, content }));
+        const data = await postJson<{ reply: string; engine: string }>(
+          "/api/admin/alien-ai",
+          { messages: turns, mode: "conference", commanderName, assistants, imageFrameBase64: frameSourceRef.current?.() ?? null },
+          controller.signal,
+        );
+        reply = data.reply;
+        engine = data.engine;
       }
 
-      if (mode === "frontend_v0" || mode === "backend_architect") {
-        const res = await fetch("/api/admin/vex-builder", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            task: `[Mode: ${mode}] ${text}`,
-            assistantName: assistants.architect,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Vex failed");
+      setMessages([...history, { role: "assistant", content: reply, engine }]);
+      void speak(reply);
+    } catch (err) {
+      if (controller.signal.aborted) return;
+      setMessages([
+        ...history,
+        { role: "assistant", content: `Request failed: ${err instanceof Error ? err.message : "unknown error"}`, engine: "System" },
+      ]);
+    } finally {
+      if (requestRef.current === controller) requestRef.current = null;
+      setLoading(false);
+    }
+  };
 
-        setMessages([
+  return (
+    <div className="flex flex-col gap-4 text-white">
+      <ConferenceWebRTCBridge
+        commanderName={commanderName}
+        chiefName={chiefName}
+        speech={avatarLive ? null : speech}
+        onFrameSource={handleFrameSource}
+      />
+
+      <section aria-label="Alien AI avatar" className="rounded-2xl border border-purple-400/30 bg-[#0b0f24] p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-black uppercase tracking-wider text-purple-200">{commanderName}</h2>
+            <p role="status" className="text-xs text-slate-400">
+              {avatarStatus}
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={toggleAvatar}
+              className="rounded-lg border border-purple-400/40 bg-purple-500/20 px-3 py-1.5 text-xs font-extrabold uppercase text-purple-100 hover:bg-purple-500/30"
+            >
+              {avatarLive || avatarConnecting ? "Stop avatar" : "Start avatar"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditingNames((v) => !v)}
+              className="rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-xs font-extrabold uppercase text-slate-200 hover:bg-white/10"
+            >
+              Rename
+            </button>
+          </div>
+        </div>
+
+        <video
+          ref={avatarVideoRef}
+          autoPlay
+          playsInline
+          aria-label="Alien AI live avatar"
+          className={`mt-3 w-full max-w-md rounded-xl bg-black ${avatarLive ? "" : "hidden"}`}
+        />
+
+        {editingNames && (
+          <form
+            className="mt-3 grid gap-2 sm:grid-cols-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveNames();
+            }}
+          >
+            {[
+              { label: "Commander", value: commanderName, set: setCommanderName },
+              { label: "Chief assistant", value: chiefName, set: setChiefName },
+              { label: "Builder", value: assistants.architect, set: (v: string) => setAssistants((a) => ({ ...a, architect: v })) },
+              { label: "Referee", value: assistants.referee, set: (v: string) => setAssistants((a) => ({ ...a, referee: v })) },
+              { label: "Marketing", value: assistants.marketing, set: (v: string) => setAssistants((a) => ({ ...a, marketing: v })) },
+            ].map((field) => (
+              <label key={field.label} className="flex flex-col gap-1 text-[11px] font-bold uppercase text-slate-400">
+                {field.label}
+                <input
+                  value={field.value}
+                  maxLength={80}
+                  onChange={(e) => field.set(e.target.value)}
+                  className="rounded-lg border border-white/15 bg-black/40 px-3 py-2 text-sm font-normal normal-case text-white"
+                />
+              </label>
+            ))}
+            <button type="submit" className="rounded-lg bg-emerald-500 px-3 py-2 text-xs font-black uppercase text-slate-950 hover:bg-emerald-400 sm:col-span-2">
+              Save names
+            </button>
+          </form>
+        )}
+      </section>
+
+      <section aria-label="Executive chat" className="rounded-2xl border border-cyan-400/30 bg-[#070c1c] p-4">
+        <div role="group" aria-label="Engine" className="flex flex-wrap gap-2">
+          {MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              aria-pressed={mode === m.id}
+              onClick={() => setMode(m.id)}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-extrabold uppercase transition ${
+                mode === m.id ? "border-cyan-300 bg-cyan-500/25 text-cyan-100" : "border-white/10 bg-white/5 text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-4 text-xs text-slate-300">
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={allowSettlement} onChange={(e) => setAllowSettlement(e.target.checked)} />
+            Let Kael settle matches (moves CloutBucks, cannot be undone)
+          </label>
+          <label className="flex items-center gap-2">
+            <input type="checkbox" checked={allowPublish} onChange={(e) => setAllowPublish(e.target.checked)} />
+            Let Lyra post to social channels
+          </label>
+        </div>
+
+        <div role="log" aria-live="polite" className="mt-3 flex max-h-96 flex-col gap-3 overflow-y-auto rounded-xl bg-black/30 p-3">
+          {messages.map((m, i) => (
+            <div key={i} className={`max-w-[92%] rounded-xl px-3 py-2 text-sm ${m.role === "user" ? "self-end bg-cyan-600/30" : "self-start bg-white/5"}`}>
+              {m.engine && <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-purple-300">{m.engine}</p>}
+              <p className="whitespace-pre-wrap break-words leading-relaxed">{m.content}</p>
+            </div>
+          ))}
+          {loading && <p className="self-start text-xs text-slate-400">Working on it...</p>}
+          <div ref={transcriptEndRef} />
+        </div>
+
+        <form
+          className="mt-3 flex gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void sendMessage();
+          }}
+        >
+          <label htmlFor="alien-ai-input" className="sr-only">
+            Directive for Alien AI
+          </label>
+          <textarea
+            id="alien-ai-input"
+            value={input}
+            rows={2}
+            maxLength={4000}
+            onChange={(e) => setInput(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+                e.preventDefault();
+                void sendMessage();
+              }
+            }}
+            placeholder="Issue a directive. Enter to send, Shift+Enter for a new line."
+            className="flex-1 resize-none rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-slate-500"
+          />
+          <button
+            type="submit"
+            disabled={loading || !input.trim()}
+            className="rounded-xl bg-cyan-500 px-4 text-xs font-black uppercase text-slate-950 hover:bg-cyan-400 disabled:opacity-50"
+          >
+            Send
+          </button>
+        </form>
+      </section>
+
+      <section aria-label="Social broadcast" className="rounded-2xl border border-amber-400/30 bg-[#0d0b1a] p-4">
+        <h2 className="text-sm font-black uppercase tracking-wider text-amber-200">Broadcast to channels</h2>
+        <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-300">
+          {SOCIAL_PLATFORMS.map((s) => (
+            <label key={s.id} className="flex items-center gap-1.5">
+              <input
+                type="checkbox"
+                checked={connectedSocials[s.id]}
+                onChange={(e) => setConnectedSocials((prev) => ({ ...prev, [s.id]: e.target.checked }))}
+              />
+              {s.name}
+            </label>
+          ))}
+        </div>
+        <label htmlFor="broadcast-copy" className="sr-only">
+          Broadcast copy
+        </label>
+        <textarea
+          id="broadcast-copy"
+          value={broadcastText}
+          rows={3}
+          maxLength={2000}
+          onChange={(e) => setBroadcastText(e.target.value)}
+          placeholder="Write the post. Only CloutBucks and bragging rights, never cash prizes."
+          className="mt-2 w-full resize-none rounded-xl border border-white/15 bg-black/40 px-3 py-2 text-sm text-white placeholder:text-slate-500"
+        />
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={sendBroadcast}
+            disabled={broadcasting || !broadcastText.trim()}
+            className="rounded-lg bg-amber-400 px-4 py-2 text-xs font-black uppercase text-slate-950 hover:bg-amber-300 disabled:opacity-50"
+          >
+            {broadcasting ? "Sending..." : "Broadcast"}
+          </button>
+          {broadcastStatus && (
+            <p role="status" className="text-xs text-slate-300">
+              {broadcastStatus}
+            </p>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
