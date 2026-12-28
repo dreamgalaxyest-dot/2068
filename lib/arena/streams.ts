@@ -32,7 +32,13 @@ function sessionPayload(stream: typeof liveStreams.$inferSelect, publishToken: s
  * the previous one, so a leaked ingest URL stops working as soon as the broadcaster opens the studio again.
  */
 export async function createStreamSession(user: ArenaUser, input: { matchId?: unknown }, opts: { admin?: boolean } = {}, database: Db = db) {
-  if (!isStreamingConfigured()) throw new FintechError(503, 'The streaming server is not configured.', 'streaming_unconfigured')
+  if (!isStreamingConfigured()) {
+    throw new FintechError(
+      503,
+      'Native Go Live uses built-in WebRTC and needs no media server. Media server ingest is not configured for this deployment.',
+      'streaming_unconfigured',
+    )
+  }
   await ensureProfile(user, database)
   const publishToken = newPublishToken()
   const tokenHash = hashPublishToken(publishToken)

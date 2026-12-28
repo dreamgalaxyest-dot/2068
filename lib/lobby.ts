@@ -8,6 +8,7 @@ import { assertIdentityVerified } from '@/lib/identity'
 import { createNotifications, type NewNotification } from '@/lib/notifications'
 import { creditPointsInTx } from '@/lib/points'
 import { srPointsFor } from '@/lib/progression'
+import { recordLobbyResultHistory } from '@/lib/stats'
 import { listStaff } from '@/lib/roles'
 import { HttpError, isAdmin, type SessionUser } from '@/lib/session'
 import {
@@ -107,7 +108,8 @@ function applySetup(input: SetupInput, current: { format: LobbyFormat; game: str
   const next = { ...current }
   if (input.format !== undefined) next.format = parseFormat(input.format)
   if (input.game !== undefined) next.game = cleanText(input.game, 60)
-  if (input.notForFame !== undefined) next.notForFame = input.notForFame === true
+  // Not for Fame (bragging rights only: 100% CloutBucks CB + SR/BR points, never cash) is the universal rule.
+  next.notForFame = true
   if (typeof input.streamUrl === 'string') next.stream = input.streamUrl.trim() ? toLobbyStream(input.streamUrl) : null
   return next
 }
@@ -117,7 +119,7 @@ export async function createOpenLobby(user: SessionUser, input: SetupInput): Pro
   if (!isStoreConfigured()) throw new HttpError(503, 'The database is not configured yet.')
   await assertNotLocked(user.id)
   await assertIdentityVerified(user.id)
-  const setup = applySetup(input, { format: '1v1', game: '', notForFame: false, stream: null })
+  const setup = applySetup(input, { format: '1v1', game: '', notForFame: true, stream: null })
 
   const ref = matches().doc()
   await db().runTransaction(async (tx) => {
@@ -223,6 +225,93 @@ export async function updateSetup(user: SessionUser, id: string, input: SetupInp
   return match
 }
 
+/**
+ * Open match join: a non-host locks directly into the open opponent slot of a public (Go Live) lobby without
+ * waiting for host admission. Paired/private lobbies keep the pick-a-side + admit flow.
+ */
+export async function acceptChallenge(user: SessionUser, id: string) {
+  await assertNotLocked(user.id)
+  await assertIdentityVerified(user.id)
+  const match = await mutate(
+    id,
+    (match) => {
+      if (match.status !== 'matched') throw new HttpError(409, 'This match is no longer accepting players.')
+      if (match.hostId === user.id) throw new HttpError(400, 'You are the host of this match.')
+      const existing = match.members.find((m) => m.id === user.id)
+      if (existing?.state === 'admitted') return
+      if (!existing && !match.open) throw new HttpError(403, 'This lobby is invite-only. Pick a side to ask the host.')
+      const taken = (side: 'A' | 'B') => match.members.filter((m) => m.state === 'admitted' && m.side === side).length
+      const side: 'A' | 'B' = taken('B') === 0 ? 'B' : taken('A') === 0 ? 'A' : 'B'
+      if (taken(side) >= TEAM_SIDE_LIMIT) throw new HttpError(409, 'This lobby is full.')
+      const members: LobbyMember[] = existing
+        ? match.members.map((m) => (m.id === user.id ? { ...m, side } : m))
+        : [...match.members, { id: user.id, name: user.name, side, state: 'admitted' as const }]
+      const next: LobbyMember[] = existing
+        ? members.map((m) => (m.id === user.id ? { ...m, side, state: 'admitted' as const } : m))
+        : members
+      const admitted = next.filter((m) => m.state === 'admitted' && m.side)
+      const sidesFilled = (['A', 'B'] as const).every((s) => admitted.some((m) => m.side === s))
+      const waiting = next.some((m) => m.state === 'pending' || m.state === 'invited')
+      const update: Record<string, unknown> = { ...membersToDoc(next), notForFame: true }
+      if (sidesFilled && !waiting) {
+        update.status = 'live'
+        update.startedAt = new Date()
+      }
+      return {
+        update,
+        notify: [
+          {
+            userId: match.hostId,
+            type: 'match_invite',
+            title: `${user.name} accepted your challenge`,
+            message: `${user.name} locked into the opponent slot.`,
+            link: lobbyLink(match.id),
+          },
+          {
+            userId: user.id,
+            type: 'match_status',
+            title: sidesFilled && !waiting ? 'Match started' : 'You joined the match',
+            message: sidesFilled && !waiting ? 'Both players are locked in. The match is live.' : 'You are locked into the opponent slot.',
+            link: lobbyLink(match.id),
+          },
+        ],
+      }
+    },
+    async (tx) => {
+      if (await activeMatchOf(tx, user.id)) {
+        const own = await tx.get(matches().doc(cleanId(id)))
+        const inThis = own.exists && Array.isArray(own.data()?.members) && own.data()?.members.some((m: { id: string }) => m.id === user.id)
+        if (!inThis) throw new HttpError(409, 'Finish or leave your current match first.')
+      }
+    },
+  )
+  await setMatchTicketOpponent(id, user.id).catch((error) => console.error('[lobby] ticket opponent update failed', error))
+  return match
+}
+
+/** Reads any lobby document by id (open, live or archived), regardless of membership. */
+export async function getLobbyMatch(id: string): Promise<AutoMatch | null> {
+  if (!isStoreConfigured() || !/^[A-Za-z0-9]{1,64}$/.test(id)) return null
+  const snap = await matches().doc(id).get()
+  return snap.exists ? autoMatchFromDoc(snap.id, snap.data() ?? {}) : null
+}
+
+/** Open Go Live lobbies waiting for an opponent, newest first. */
+export async function listOpenLobbies(limit = 40): Promise<AutoMatch[]> {
+  if (!isStoreConfigured()) return []
+  try {
+    const snap = await matches().where('open', '==', true).limit(200).get()
+    return snap.docs
+      .map((doc) => autoMatchFromDoc(doc.id, doc.data() ?? {}))
+      .filter((m) => m.status === 'matched' || m.status === 'live')
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, limit)
+  } catch (error) {
+    console.error('[lobby] open lobby list failed', error)
+    return []
+  }
+}
+
 /** Chooses a side and asks the host to admit the player. Invited (auto-matched) players and open-lobby visitors both use this. */
 export async function joinLobby(user: SessionUser, id: string, side: unknown) {
   if (side !== 'A' && side !== 'B') throw new HttpError(400, 'Pick a side to join.')
@@ -299,10 +388,9 @@ export async function admitPlayers(user: SessionUser, id: string, target: AdmitT
     const update: Record<string, unknown> = { ...membersToDoc(members) }
     const setFor = admittedNow.map((m) => m.id)
 
-    const waiting = members.some((m) => m.state === 'pending' || m.state === 'invited')
+          const waiting = members.some((m) => m.state === 'pending' || m.state === 'invited')
     const sidesFilled = (['A', 'B'] as const).every((s) => members.some((m) => m.state === 'admitted' && m.side === s))
-    const streamReady = !match.notForFame || !!match.stream
-    if (!waiting && sidesFilled && streamReady) {
+    if (!waiting && sidesFilled) {
       update.status = 'live'
       update.startedAt = new Date()
       for (const m of members.filter((x) => x.state === 'admitted')) {
@@ -344,7 +432,6 @@ export async function startLobby(user: SessionUser, id: string) {
     if (match.hostId !== user.id) throw new HttpError(403, 'Only the host can start the match.')
     if (match.status !== 'matched') throw new HttpError(409, 'The match has already started.')
     if (!match.game) throw new HttpError(400, 'Pick the game before starting.')
-    if (match.notForFame && !match.stream) throw new HttpError(400, 'Connect the live stream before starting a Not for Fame match.')
     const admitted = match.members.filter((m) => m.state === 'admitted')
     const sidesFilled = (['A', 'B'] as const).every((s) => admitted.some((m) => m.side === s))
     if (!sidesFilled) throw new HttpError(400, 'Both sides need at least one admitted player.')
@@ -449,6 +536,18 @@ export async function submitResult(user: SessionUser, id: string, input: ResultI
     }
   })
 
+  if (match.resultStatus === 'submitted' && match.winnerSide) {
+    await recordLobbyResultHistory({
+      matchId: match.id,
+      gameTitle: match.game,
+      winnerSide: match.winnerSide,
+      scoreA,
+      scoreB,
+      members: match.members,
+      brDelta: BR_PARTICIPATION,
+    }).catch((error) => console.error('[lobby] history record failed', error))
+  }
+
   const admins = await adminRecipientIds()
   await createNotifications(
     admins.map((userId) => ({
@@ -549,6 +648,16 @@ export async function reviewResult(admin: SessionUser, id: string, decision: unk
     if (winner) {
       await settleMatchTicket(id, winner.id).catch((error) => console.error('[lobby] ticket settle failed', error))
     }
+    await recordLobbyResultHistory({
+      matchId: outcome.match.id,
+      gameTitle: outcome.match.game,
+      winnerSide: outcome.winner,
+      scoreA: null,
+      scoreB: null,
+      members: outcome.match.members,
+      srDelta: srPointsFor('match'),
+      brDelta: BR_PARTICIPATION,
+    }).catch((error) => console.error('[lobby] history verify record failed', error))
   }
   await logAudit(admin, `result.${decision}`, { matchId: id, winnerSide: outcome.winner, note })
   return outcome.match

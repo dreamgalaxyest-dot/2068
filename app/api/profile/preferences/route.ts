@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/session";
 import { FintechError } from "@/lib/fintech/errors";
 import { respond, readJson } from "@/lib/fintech/http";
 import { ensureProfile } from "@/lib/fintech/profiles";
+import { getOrCreateProfile } from "@/lib/profiles";
 
 export const dynamic = "force-dynamic";
 
@@ -43,8 +44,14 @@ export async function GET(req: NextRequest) {
       [user.id],
     );
     const saved = rows[0]?.preferred_language;
+    // SQL user_profiles.hometown is kept in sync on save; fall back to the saved City, State for older accounts.
+    let hometown = rows[0]?.hometown ?? "";
+    if (!hometown) {
+      const profile = await getOrCreateProfile(user).catch(() => null);
+      hometown = [profile?.city, profile?.state].filter(Boolean).join(", ");
+    }
     return {
-      hometown: rows[0]?.hometown ?? "",
+      hometown,
       preferredLanguage: saved || "auto",
       detectedLanguage: saved || detected.language,
       country: detected.country,

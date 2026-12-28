@@ -7,6 +7,7 @@ import { Loader2, MapPin, Swords, Users } from 'lucide-react'
 import { joinQueueAction, leaveQueueAction } from '@/app/actions/platform'
 import { Button } from '@/components/ui/button'
 import { useQueue } from '@/components/queue-provider'
+import { useProfile } from '@/lib/profile-client'
 import { cn } from '@/lib/utils'
 
 type Mode = 'team' | 'duel'
@@ -22,9 +23,11 @@ function formatTime(seconds: number) {
   return `${m}:${s.toString().padStart(2, '0')}`
 }
 
-/** Reads and writes the same Neon-backed queue snapshot the header badge uses. */
-export function MatchmakingQueue({ compact = false, hometown = '' }: { compact?: boolean; hometown?: string }) {
+/** Reads and writes the same global queue snapshot the header badge uses. */
+export function MatchmakingQueue({ compact = false, hometown: hometownProp = '' }: { compact?: boolean; hometown?: string }) {
   const { snapshot, refresh } = useQueue()
+  const { hometown: savedHometown, isLoading: profileLoading } = useProfile()
+  const hometown = (savedHometown || hometownProp || '').trim()
   const router = useRouter()
   const [mode, setMode] = useState<Mode>('duel')
   const [error, setError] = useState<string>()
@@ -34,7 +37,7 @@ export function MatchmakingQueue({ compact = false, hometown = '' }: { compact?:
   const mine = snapshot.mine
   const searching = mine !== null
   const activeMode = mine?.mode ?? mode
-  const activeRegion = mine?.region || hometown || 'Hometown not set'
+  const activeRegion = hometown || (mine?.region && mine.region !== 'Hometown not set' ? mine.region : '')
   const elapsed = mine ? Math.max(0, Math.floor((now - new Date(mine.joinedAt).getTime()) / 1000)) : 0
 
   useEffect(() => {
@@ -113,9 +116,9 @@ export function MatchmakingQueue({ compact = false, hometown = '' }: { compact?:
           <span className="text-xs font-medium text-muted-foreground">Your hometown</span>
           <span className="flex h-9 items-center gap-2 rounded-lg border border-input bg-secondary px-3 text-sm">
             <MapPin className="size-3.5 text-accent" aria-hidden="true" />
-            {activeRegion}
+            {profileLoading && !activeRegion ? 'Loading…' : activeRegion || 'Add City, State in Profile'}
           </span>
-          {!hometown && !mine ? (
+          {!hometown ? (
             <Link href="/profile" className="text-xs text-primary underline-offset-2 hover:underline">
               Add your city and state on your profile
             </Link>
@@ -144,13 +147,14 @@ export function MatchmakingQueue({ compact = false, hometown = '' }: { compact?:
             <div>
               <p className="font-display font-semibold">Searching for an opponent…</p>
               <p className="text-xs text-muted-foreground tabular-nums">
-                {formatTime(elapsed)} elapsed · {activeRegion}
+                {formatTime(elapsed)} elapsed{activeRegion ? ` · ${activeRegion}` : ''}
               </p>
             </div>
           </div>
         ) : (
           <p className="flex-1 text-sm text-muted-foreground">
-            Join the {activeMode === 'duel' ? '1v1 duel' : 'team'} queue. Players from {activeRegion} are matched with you first.
+            Join the {activeMode === 'duel' ? '1v1 duel' : 'team'} queue.{' '}
+            {hometown ? `Players from ${hometown} are matched with you first.` : 'Players from your hometown are matched with you first.'}
           </p>
         )}
         <Button

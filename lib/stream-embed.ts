@@ -98,6 +98,74 @@ export function parseStreamUrl(input: string): ParseResult {
   return { error: 'Supported platforms: Twitch, Kick, YouTube and TikTok.' }
 }
 
+/**
+ * Reads a per-platform "go live" input from the studio cards. Each card knows its platform, so a bare name
+ * is accepted (Twitch `name`, Kick `name`, YouTube `@handle`). YouTube @handles cannot be embedded directly,
+ * so they are returned separately for the server to resolve into a channel id.
+ */
+export type BroadcastInputResult =
+  | { source: StreamSource }
+  | { youtubeHandle: string }
+  | { error: string }
+
+export function parseBroadcastSource(platform: string, input: string): BroadcastInputResult {
+  const trimmed = input.trim().replace(/\s+/g, ' ')
+  if (!trimmed || trimmed.length > 300) return { error: 'Enter a channel name or link.' }
+  const raw = trimmed.replace(/^@/, '')
+
+  if (platform === 'twitch') {
+    if (TWITCH_CHANNEL.test(raw) && !TWITCH_RESERVED.has(raw.toLowerCase())) {
+      return { source: { platform: 'twitch', kind: 'channel', externalId: raw.toLowerCase() } }
+    }
+    const parsed = parseStreamUrl(raw)
+    if ('error' in parsed) return { error: 'Enter your Twitch username (for example dreamgalaxy) or twitch.tv/yourname.' }
+    if (parsed.source.platform !== 'twitch' || parsed.source.kind !== 'channel') {
+      return { error: 'Enter your Twitch channel name or twitch.tv/yourname.' }
+    }
+    return { source: { ...parsed.source, externalId: parsed.source.externalId.toLowerCase() } }
+  }
+
+  if (platform === 'kick') {
+    if (KICK_CHANNEL.test(raw) && !/^https?:/i.test(trimmed)) {
+      return { source: { platform: 'kick', kind: 'channel', externalId: raw } }
+    }
+    const parsed = parseStreamUrl(raw)
+    if ('error' in parsed) return { error: 'Enter your Kick channel name or kick.com/yourname.' }
+    if (parsed.source.platform !== 'kick' || parsed.source.kind !== 'channel') {
+      return { error: 'Enter your Kick channel name or kick.com/yourname.' }
+    }
+    return parsed
+  }
+
+  if (platform === 'youtube') {
+    // @handle or youtube.com/@handle[/live] needs the channel id; return it for the server to resolve.
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) && !/^(www\.|m\.)?youtube\.com\//i.test(trimmed) && !/^youtu\.be\//i.test(trimmed)) {
+      if (/^[A-Za-z0-9_.-]{3,60}$/.test(raw)) return { youtubeHandle: raw }
+      return { error: 'Enter your YouTube @handle or a youtube.com link.' }
+    }
+    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+    try {
+      const url = new URL(candidate)
+      const host = url.hostname.toLowerCase().replace(/^(www|m)\./, '')
+      const parts = url.pathname.split('/').filter(Boolean)
+      if (host === 'youtube.com' && parts[0]?.startsWith('@')) {
+        const handle = parts[0].slice(1)
+        if (/^[A-Za-z0-9_.-]{3,60}$/.test(handle)) return { youtubeHandle: handle }
+      }
+    } catch {
+      // fall through to the shared parser for a consistent error message
+    }
+    const parsed = parseStreamUrl(trimmed)
+    if ('error' in parsed) {
+      return { error: 'Enter your YouTube @handle, a youtube.com/@handle link, a /live/ link or a /channel/UC… link.' }
+    }
+    if (parsed.source.platform !== 'youtube') return { error: 'Enter your YouTube @handle or a youtube.com link.' }
+    return parsed
+  }
+
+  return { error: 'Choose Twitch, YouTube or Kick.' }
+}
+
 /** Accepts a bare Twitch username, an @handle, or a twitch.tv channel link. Anything else is rejected. */
 export function parseTwitchChannel(input: string): ParseResult {
   const trimmed = input.trim().replace(/^@/, '')

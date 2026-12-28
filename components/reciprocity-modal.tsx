@@ -66,7 +66,7 @@ export function ReciprocityModal() {
                   {item.matches.map((match) => (
                     <li key={match.id}>
                       <Link
-                        href={`/crowdfund/${match.id}`}
+                        href={`/matches/${match.id}`}
                         onClick={() => dialogRef.current?.close()}
                         className="text-sm text-accent underline-offset-2 hover:underline"
                       >

@@ -40,6 +40,12 @@ export const formatTierMinimum = (name: string | null | undefined): string => {
   return `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`
 }
 
+/** Same minimum in CloutBucks (CB), the only stake used across matches, tickets and tier badges. */
+export const formatTierMinimumCb = (name: string | null | undefined): string => {
+  const cents = tierMinimumCents(name)
+  return `${(cents / 100).toLocaleString('en-US', { maximumFractionDigits: 2 })} CB`
+}
+
 /** Daily mandatory backing quota thresholds. */
 export const QUOTA_UNIQUE_PLAYERS = 25
 export const QUOTA_TOTAL_CENTS = 2500

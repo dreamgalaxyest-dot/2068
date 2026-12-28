@@ -27,7 +27,7 @@ export function JoinControl({
 
   if (!signedIn) {
     return (
-      <Link href={`/sign-in?next=/crowdfund/${matchId}`} className={cn(buttonVariants({ size: 'sm' }), 'px-4')}>
+      <Link href={`/sign-in?next=/matches/${matchId}`} className={cn(buttonVariants({ size: 'sm' }), 'px-4')}>
         Sign in to play
       </Link>
     )

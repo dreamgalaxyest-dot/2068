@@ -1,22 +1,25 @@
 import { pool } from '@/lib/db'
 import { newStreamKey } from '@/lib/arena/stream-urls'
+import { resolveBroadcastSource } from '@/lib/broadcast'
 import { FintechError } from '@/lib/fintech/errors'
 import { readJson, requireCompetitiveUser, respond } from '@/lib/fintech/http'
-import { parseTwitchChannel, sourceHref } from '@/lib/stream-embed'
+import { sourceHref } from '@/lib/stream-embed'
 
 export const dynamic = 'force-dynamic'
 
 /**
- * Go Live Game Share: announces the broadcaster's Twitch channel (mobile Stream Games, console, or OBS).
- * Only a validated Twitch channel is stored as its canonical URL, so viewers never load an arbitrary address.
+ * Go Live Studio external sources: announces a Twitch, YouTube or Kick channel/live link.
+ * Only a validated platform + channel/video id is stored as its canonical URL, so viewers never load an
+ * arbitrary address. Viewers watch it at /live/<streamKey> next to DG live chat.
  */
 export async function POST(request: Request) {
   return respond(async () => {
     const user = await requireCompetitiveUser()
     const body = await readJson(request)
-    const raw = typeof body.channel === 'string' ? body.channel : typeof body.url === 'string' ? body.url : ''
-    const parsed = parseTwitchChannel(raw)
-    if ('error' in parsed) throw new FintechError(400, parsed.error, 'invalid_stream_url')
+    const platform = typeof body.platform === 'string' ? body.platform : ''
+    const raw =
+      typeof body.channel === 'string' ? body.channel : typeof body.url === 'string' ? body.url : typeof body.handle === 'string' ? body.handle : ''
+    const { source } = await resolveBroadcastSource(platform, raw)
 
     const streamKey = newStreamKey()
     const client = await pool.connect()
@@ -32,17 +35,18 @@ export async function POST(request: Request) {
         `insert into live_streams
            (broadcaster_id, stream_key, publish_token_hash, status, flv_playback_url, hls_playback_url, started_at,
             capture_source, stream_mode, external_stream_url)
-         values ($1, $2, '', 'live', '', '', now(), 'twitch_game_share', 'game_share', $3)`,
-        [user.id, streamKey, sourceHref(parsed.source)],
+         values ($1, $2, '', 'live', '', '', now(), $3, 'external', $4)`,
+        [user.id, streamKey, source.platform, sourceHref(source)],
       )
       await client.query('commit')
     } catch (error) {
       await client.query('rollback').catch(() => {})
-      throw error
+      console.error('[live] external stream announce failed', error)
+      throw new FintechError(500, 'Could not start your broadcast right now. Try again shortly.', 'stream_announce_failed')
     } finally {
       client.release()
     }
-    return { streamKey, href: `/live/${streamKey}` }
+    return { streamKey, href: `/live/${streamKey}`, platform: source.platform }
   })
 }
 

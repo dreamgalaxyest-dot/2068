@@ -3,6 +3,7 @@ import { PageHeader, Panel, EmptyState } from '@/components/panel'
 import { MatchmakingQueue } from '@/components/matchmaking-queue'
 import { MatchmakingHub } from '@/components/matchmaking-hub'
 import { PresenceRadar } from '@/components/presence-radar'
+import { QueueRadar } from '@/components/queue-radar'
 import MatchScheduleCalendar from '@/components/matches/MatchScheduleCalendar'
 import { MatchTicketsBoard } from '@/components/matches/match-tickets-board'
 import HometownSyncBanner from '@/components/profile/HometownSyncBanner'
@@ -33,7 +34,7 @@ export default async function MatchmakingPage({ searchParams }: { searchParams: 
         title="Matchmaking"
         description="Queue for solo ranked lobbies or head-to-head 1v1 duels. Every result moves your skill rating."
       />
-      <Panel title="Open challenges" description="Accept a challenge to play it, or back a match to put your rating behind a player.">
+      <Panel>
         <MatchmakingHub challenges={challenges ?? []} viewerId={viewer?.userId ?? null} viewerTier={viewerTier} initialHigherOnly={higher === '1'} />
       </Panel>
       {viewer ? (
@@ -58,11 +59,10 @@ export default async function MatchmakingPage({ searchParams }: { searchParams: 
       ) : null}
       <div className="grid gap-6 xl:grid-cols-3">
         <Panel title="Find a match" className="xl:col-span-2">
-          {viewer ? (
-            <div className="mb-4">
-              <PresenceRadar />
-            </div>
-          ) : null}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-4">
+            <QueueRadar />
+            {viewer ? <PresenceRadar /> : null}
+          </div>
           <MatchmakingQueue />
         </Panel>
         <Panel title="Top players">

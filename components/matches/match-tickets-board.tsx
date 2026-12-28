@@ -1,14 +1,17 @@
 'use client'
 
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import DGMatchTicket, { type MatchTicketData } from '@/components/matches/DGMatchTicket'
 
 type TicketsResponse = { tickets?: MatchTicketData[]; error?: string }
 
 async function fetchTickets(url: string): Promise<TicketsResponse> {
-  const res = await fetch(url)
-  if (!res.ok) throw new Error('Could not load match tickets.')
-  return res.json()
+  const res = await fetch(url, { cache: 'no-store' })
+  const json = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(typeof json?.error === 'string' ? json.error : 'Could not load match tickets.')
+  return json
 }
 
 export function MatchTicketsBoard({
@@ -22,14 +25,38 @@ export function MatchTicketsBoard({
   mine?: boolean
   emptyMessage?: string
 }) {
+  const router = useRouter()
+  const [joining, setJoining] = useState<string | null>(null)
+  const [joinError, setJoinError] = useState('')
   const params = new URLSearchParams()
   if (status) params.set('status', status)
   if (mine) params.set('mine', '1')
   const query = params.toString() ? `?${params.toString()}` : ''
-  const { data, error, isLoading } = useSWR(`/api/matches/tickets${query}`, fetchTickets, {
-    refreshInterval: 30_000,
+  const { data, error, isLoading, mutate } = useSWR(`/api/matches/tickets${query}`, fetchTickets, {
+    refreshInterval: 15_000,
     shouldRetryOnError: false,
   })
+
+  async function join(matchId: string, ticket: MatchTicketData) {
+    setJoinError('')
+    setJoining(matchId)
+    try {
+      const res = await fetch('/api/matches/join', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ matchId, platform: ticket.platform || undefined, crossplay: true }),
+      })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(typeof json?.error === 'string' ? json.error : json?.error?.message ?? 'Could not join this match.')
+      await mutate()
+      router.push(`/matches/${matchId}`)
+      router.refresh()
+    } catch (e) {
+      setJoinError(e instanceof Error ? e.message : 'Could not join this match.')
+    } finally {
+      setJoining(null)
+    }
+  }
 
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading match tickets...</p>
   if (error) return <p role="alert" className="text-sm text-destructive">{error.message}</p>
@@ -38,10 +65,25 @@ export function MatchTicketsBoard({
   if (tickets.length === 0) return <p className="text-sm text-muted-foreground">{emptyMessage}</p>
 
   return (
-    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-      {tickets.map((ticket) => (
-        <DGMatchTicket key={ticket.id} ticket={ticket} viewerUserId={viewerUserId} />
-      ))}
+    <div className="flex flex-col gap-3">
+      {joinError ? <p role="alert" className="text-sm text-destructive">{joinError}</p> : null}
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {tickets.map((ticket) => {
+          const matchId = ticket.match_id || ticket.id
+          const href = `/matches/${matchId}`
+          const openSlot = !ticket.player2_id && ticket.status !== 'settled'
+          return (
+            <DGMatchTicket
+              key={ticket.id}
+              ticket={ticket}
+              viewerUserId={viewerUserId}
+              href={href}
+              onJoinMatch={openSlot && !mine ? (id) => void join(id, ticket) : undefined}
+              joinPending={joining === matchId}
+            />
+          )
+        })}
+      </div>
     </div>
   )
 }

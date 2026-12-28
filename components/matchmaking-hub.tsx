@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { BadgeCheck, Loader2, Plus, Swords, Trophy } from 'lucide-react'
 import { Modal } from '@/components/ui/modal'
 import { DailyQuotaTracker } from '@/components/quota/daily-quota-tracker'
-import { formatTierMinimum, OFFICIAL_TIERS, officialTierName, tierRankOf } from '@/lib/tiers'
+import { formatTierMinimumCb, OFFICIAL_TIERS, officialTierName, tierRankOf } from '@/lib/tiers'
 import type { Challenge } from '@/lib/arena/challenges'
 import type { ArenaGenre, ArenaPlatform, ArenaRankTier } from '@/lib/db/schema'
 import { cn } from '@/lib/utils'
@@ -21,11 +21,21 @@ const platformLabel = (p: ArenaPlatform) => PLATFORMS.find((x) => x.id === p)?.l
 
 const GAMES: { label: string; genre: ArenaGenre }[] = [
   { label: 'NBA 2K', genre: 'basketball' },
-  { label: 'Madden NFL', genre: 'football' },
-  { label: 'EA FC', genre: 'soccer' },
-  { label: 'Mortal Kombat', genre: 'fighting' },
-  { label: 'GTA Online', genre: 'racing' },
+  { label: 'Madden', genre: 'football' },
   { label: 'Call of Duty', genre: 'battle_royale' },
+  { label: 'EA FC', genre: 'soccer' },
+  { label: 'Tekken', genre: 'fighting' },
+  { label: 'Fortnite', genre: 'battle_royale' },
+]
+
+const GAME_FILTERS: { label: string; genres: ArenaGenre[] }[] = [
+  { label: 'All', genres: [] },
+  { label: 'NBA 2K', genres: ['basketball'] },
+  { label: 'Madden', genres: ['football'] },
+  { label: 'Call of Duty', genres: ['battle_royale'] },
+  { label: 'EA FC', genres: ['soccer'] },
+  { label: 'Tekken', genres: ['fighting'] },
+  { label: 'Fortnite', genres: ['battle_royale'] },
 ]
 
 const TIER_LABEL = (t: ArenaRankTier) => officialTierName(t)
@@ -99,7 +109,7 @@ function ChallengeCard({ challenge, viewerId, viewerTier }: { challenge: Challen
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data?.error?.message ?? data?.error ?? 'Could not accept this challenge.')
-      router.push(`/lobby/${challenge.id}`)
+      router.push(`/matches/${challenge.id}`)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not accept this challenge.')
       setPending(false)
@@ -123,7 +133,7 @@ function ChallengeCard({ challenge, viewerId, viewerTier }: { challenge: Challen
             {challenge.verifiedOnPlatform ? <BadgeCheck className="size-4 shrink-0 text-primary" aria-label={`Verified ${platformLabel(challenge.platform)} account`} /> : null}
           </p>
           <p className="text-xs text-muted-foreground">
-            {TIER_LABEL(challenge.tier)} · {challenge.rating.toLocaleString()} pts · min back {formatTierMinimum(challenge.tier)}
+            {TIER_LABEL(challenge.tier)} · {challenge.rating.toLocaleString()} pts · min back {formatTierMinimumCb(challenge.tier)}
           </p>
         </div>
         <span
@@ -161,7 +171,7 @@ function ChallengeCard({ challenge, viewerId, viewerTier }: { challenge: Challen
 
       <div className="mt-auto flex gap-2">
         {mine ? (
-          <Link href={`/lobby/${challenge.id}`} className="flex h-10 flex-1 items-center justify-center rounded-lg bg-secondary text-sm font-semibold hover:bg-secondary/80">
+          <Link href={`/matches/${challenge.id}`} className="flex h-10 flex-1 items-center justify-center rounded-lg bg-secondary text-sm font-semibold hover:bg-secondary/80">
             Your challenge
           </Link>
         ) : (
@@ -176,10 +186,10 @@ function ChallengeCard({ challenge, viewerId, viewerTier }: { challenge: Challen
           </button>
         )}
         <Link
-          href={`/lobby/${challenge.id}`}
+          href={`/matches/${challenge.id}`}
           className="flex h-10 flex-1 items-center justify-center rounded-lg border border-border text-sm font-semibold hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          Back Match · {formatTierMinimum(challenge.tier)}+
+          Back Match · {formatTierMinimumCb(challenge.tier)}+
         </Link>
       </div>
     </article>
@@ -240,7 +250,7 @@ function PostChallengeModal({
         {viewerTier ? (
           <p className="rounded-lg bg-secondary/60 px-3 py-2 text-sm">
             You compete as <strong>{TIER_LABEL(viewerTier)}</strong>. Backers must put at least{' '}
-            <strong>{formatTierMinimum(viewerTier)}</strong> behind you each time.
+            <strong>{formatTierMinimumCb(viewerTier)}</strong> behind you each time.
           </p>
         ) : null}
         <div className="flex flex-col gap-1.5">
@@ -295,22 +305,23 @@ export function MatchmakingHub({
   initialHigherOnly?: boolean
 }) {
   const [platform, setPlatform] = useState<ArenaPlatform | 'all'>('all')
+  const [game, setGame] = useState('All')
   const [tier, setTier] = useState<ArenaRankTier | 'all'>('all')
   const [higherOnly, setHigherOnly] = useState(initialHigherOnly)
   const [posting, setPosting] = useState(false)
 
   const viewerRank = viewerTier ? tierRankOf(viewerTier) : 0
-  const visible = useMemo(
-    () =>
-      (challenges ?? []).filter(
-        (c) =>
-          (platform === 'all' || c.platform === platform) &&
-          (tier === 'all' || c.tier === tier) &&
-          (!higherOnly || c.hostId === viewerId || tierRankOf(c.tier) > viewerRank) &&
-          (!higherOnly || c.hostId !== viewerId),
-      ),
-    [challenges, platform, tier, higherOnly, viewerRank, viewerId],
-  )
+  const visible = useMemo(() => {
+    const gameGenres = GAME_FILTERS.find((g) => g.label === game)?.genres ?? []
+    return (challenges ?? []).filter(
+      (c) =>
+        (gameGenres.length === 0 || gameGenres.includes(c.genre)) &&
+        (platform === 'all' || c.platform === platform) &&
+        (tier === 'all' || c.tier === tier) &&
+        (!higherOnly || c.hostId === viewerId || tierRankOf(c.tier) > viewerRank) &&
+        (!higherOnly || c.hostId !== viewerId),
+    )
+  }, [challenges, game, platform, tier, higherOnly, viewerRank, viewerId])
 
   const findHigherTier = () => {
     setTier('all')
@@ -328,31 +339,44 @@ export function MatchmakingHub({
           </button>
         </p>
       ) : null}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-3">
-          <div role="group" aria-label="Filter by platform" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+      <div className="flex min-w-0 flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold tracking-wide">Open Challenges</h2>
+            <p className="mt-0.5 text-sm text-muted-foreground">Accept a challenge to play it, or back a match to put your rating behind a player.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setPosting(true)}
+            className="flex shrink-0 items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-xs font-bold text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          >
+            <Plus className="size-3.5" aria-hidden />
+            Post Open Challenge
+          </button>
+        </div>
+        <div role="group" aria-label="Filter by game" className="-mx-1 flex w-full min-w-0 gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {GAME_FILTERS.map((g) => (
+            <Pill key={g.label} active={game === g.label} onClick={() => setGame(g.label)}>
+              {g.label}
+            </Pill>
+          ))}
+        </div>
+        <div className="flex min-w-0 flex-col gap-2">
+          <div role="group" aria-label="Filter by platform" className="-mx-1 flex w-full min-w-0 gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {PLATFORMS.map((p) => (
               <Pill key={p.id} active={platform === p.id} onClick={() => setPlatform(p.id)}>
                 {p.label}
               </Pill>
             ))}
           </div>
-          <button
-            type="button"
-            onClick={() => setPosting(true)}
-            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-bold text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          >
-            <Plus className="size-4" aria-hidden />
-            Post Open Challenge
-          </button>
-        </div>
-        <div role="group" aria-label="Filter by rank tier" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-          <Pill active={tier === 'all'} onClick={() => setTier('all')}>All tiers</Pill>
-          {OFFICIAL_TIERS.map((t) => (
-            <Pill key={t.tier} active={tier === t.legacy} onClick={() => setTier(t.legacy)}>
-              {t.tier} · ${t.minCents / 100}
-            </Pill>
-          ))}
+          <div role="group" aria-label="Filter by rank tier" className="-mx-1 flex w-full min-w-0 gap-2 overflow-x-auto px-1 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <Pill active={tier === 'all'} onClick={() => setTier('all')}>All tiers</Pill>
+            {OFFICIAL_TIERS.map((t) => (
+              <Pill key={t.tier} active={tier === t.legacy} onClick={() => setTier(t.legacy)}>
+                {t.tier} · {formatTierMinimumCb(t.legacy)}
+              </Pill>
+            ))}
+          </div>
         </div>
       </div>
 

@@ -10,6 +10,7 @@ import { SpaceBackdrop } from '@/components/space-backdrop'
 import { getMembership } from '@/lib/access'
 import { getWalletView } from '@/lib/arena/wallet-view'
 import { PresenceHeartbeat } from '@/components/presence-heartbeat'
+import { getOnlineCount } from '@/lib/presence'
 import { getQueueSnapshot } from '@/lib/queue'
 import { getStaffRoles } from '@/lib/roles'
 import { getSessionUser } from '@/lib/session'
@@ -46,6 +47,8 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   colorScheme: 'dark',
   themeColor: '#09090b',
+  width: 'device-width',
+  initialScale: 1,
   viewportFit: 'cover',
 }
 
@@ -58,7 +61,7 @@ export default async function RootLayout({
   children: React.ReactNode
 }>) {
   const viewer = await getViewer().catch(() => null)
-  const queue = await getQueueSnapshot(viewer?.userId)
+  const [queue, onlineCount] = await Promise.all([getQueueSnapshot(viewer?.userId), getOnlineCount()])
   const sessionUser = viewer ? await getSessionUser().catch(() => null) : null
   const staff = viewer ? (await getStaffRoles(sessionUser)).length > 0 : false
   const wallet = viewer ? await getWalletView(viewer.userId) : null
@@ -67,7 +70,7 @@ export default async function RootLayout({
     <html lang="en" className={`dark bg-background ${inter.variable} ${chakra.variable}`}>
       <body className="isolate antialiased">
         <SpaceBackdrop />
-        <QueueProvider initial={queue}>
+        <QueueProvider initial={queue} initialOnline={onlineCount}>
           <AppShell
             staff={staff}
             membershipStatus={membershipStatus}

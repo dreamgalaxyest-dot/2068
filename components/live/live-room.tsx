@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { LogOut } from 'lucide-react'
 import { useLiveSession } from '@/hooks/use-live-session'
 import { CosmicBackdrop } from './cosmic-arena'
@@ -23,6 +23,14 @@ export function LiveRoom({
 }) {
   const { session, state } = useLiveSession(matchId)
   const [playbackMuted, setPlaybackMuted] = useState<Record<string, boolean>>({})
+  // Solo Go Live rooms have one broadcaster (the account owner); everyone else is a spectator and joins
+  // straight away so they receive the active feed without an extra click.
+  const soloRoom = matchId.startsWith('solo-')
+
+  useEffect(() => {
+    if (!soloRoom || state.phase !== 'idle') return
+    void session.join('spectator', (defaultName || 'Spectator').slice(0, 32))
+  }, [soloRoom, state.phase, session, defaultName])
 
   const nameFor = useCallback(
     (peerId: string) => state.peers.find((p) => p.peerId === peerId)?.displayName ?? 'Peer',
@@ -107,7 +115,16 @@ export function LiveRoom({
           <>
             <div className="grid gap-4 xl:grid-cols-2">
               {competitors.length === 0 ? (
-                <FeedTile name="Waiting for players" live={false} playbackMuted emptyLabel="No competitors are broadcasting yet." />
+                <FeedTile
+                  name={soloRoom ? 'Live broadcast' : 'Waiting for players'}
+                  live={false}
+                  playbackMuted
+                  emptyLabel={
+                    soloRoom
+                      ? 'Connecting to the broadcaster… the stream starts automatically when they go live.'
+                      : 'No competitors are broadcasting yet.'
+                  }
+                />
               ) : (
                 competitors.map((p) => (
                   <FeedTile
@@ -120,7 +137,7 @@ export function LiveRoom({
                     health={state.links[p.peerId]?.level}
                     playbackMuted={!!playbackMuted[p.peerId]}
                     onTogglePlayback={() => togglePlayback(p.peerId)}
-                    emptyLabel={`${p.displayName} hasn't gone live yet.`}
+                    emptyLabel={`${p.displayName} is getting ready to go live…`}
                   />
                 ))
               )}

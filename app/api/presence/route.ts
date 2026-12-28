@@ -1,29 +1,32 @@
-import { eq, sql } from 'drizzle-orm'
-import { db } from '@/lib/db'
-import { userProfiles } from '@/lib/db/schema'
-import { requireArenaUser, respond } from '@/lib/fintech/http'
+import { getOnlineCount, getOnlinePlayers, leavePresence, touchPresence } from '@/lib/presence'
+import { getSessionUser } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 
-const ONLINE_WINDOW_SECONDS = 90
-
-/** Heartbeat: marks the signed-in player as online. */
-export async function POST() {
-  return respond(async () => {
-    const user = await requireArenaUser()
-    await db.update(userProfiles).set({ lastSeenAt: sql`now()` }).where(eq(userProfiles.userId, user.id))
-    return { ok: true }
-  })
+/** Heartbeat: marks the signed-in player as online. `{ leave: true }` is sent on tab close. */
+export async function POST(request: Request) {
+  try {
+    const user = await getSessionUser()
+    if (!user) return Response.json({ ok: false }, { status: 401 })
+    const body = (await request.json().catch(() => null)) as { leave?: boolean } | null
+    if (body?.leave === true) await leavePresence(user.id)
+    else await touchPresence({ id: user.id, name: user.name, email: user.email })
+    return Response.json({ ok: true }, { headers: { 'Cache-Control': 'no-store' } })
+  } catch (error) {
+    console.error('[presence] heartbeat failed', error)
+    return Response.json({ ok: false, error: 'Presence is unavailable.' }, { status: 500 })
+  }
 }
 
-/** Number of players seen in the last 90 seconds (matchmaking presence radar). */
-export async function GET() {
-  return respond(async () => {
-    await requireArenaUser()
-    const result = await db.execute(
-      sql`select count(*)::int as online from user_profiles where last_seen_at > now() - make_interval(secs => ${ONLINE_WINDOW_SECONDS})`,
-    )
-    const rows = (result as unknown as { rows?: { online: number }[] }).rows ?? (result as unknown as { online: number }[])
-    return { online: Number(rows[0]?.online ?? 0) }
-  })
+/** Global live counter: players online in the last 10 seconds, plus the online roster. */
+export async function GET(request: Request) {
+  const url = new URL(request.url)
+  const [online, players] = await Promise.all([
+    getOnlineCount(),
+    url.searchParams.get('players') === '1' ? getOnlinePlayers() : Promise.resolve(undefined),
+  ])
+  return Response.json(
+    players ? { online, players } : { online },
+    { headers: { 'Cache-Control': 'no-store' } },
+  )
 }

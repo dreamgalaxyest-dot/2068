@@ -1,5 +1,7 @@
 import 'server-only'
+import { pool } from '@/lib/db'
 import { store, type DocumentData } from '@/lib/db/doc-store'
+import { ensureProfile } from '@/lib/fintech/profiles'
 import { HttpError, type SessionUser } from '@/lib/session'
 import { TAG_PATTERN } from '@/lib/tag-pattern'
 
@@ -157,6 +159,44 @@ export async function saveProfile(user: SessionUser, input: ProfileInput): Promi
 
     tx.set(userRef, { userId: user.id, ...input, updatedAt: new Date() }, { merge: true })
   })
+  await syncProfileDownstream(user, input)
+}
+
+/**
+ * Keeps the SQL arena tables and the live matchmaking queue in step with a saved profile. City and State
+ * become the hometown used by matchmaking, tickets, the HOME TURF banner and the schedule calendar, and a
+ * searching player's queue entry is moved to the new hometown at once.
+ */
+async function syncProfileDownstream(user: SessionUser, input: ProfileInput): Promise<void> {
+  const hometown = [input.city, input.state].filter(Boolean).join(', ')
+  try {
+    await ensureProfile({ id: user.id, name: user.name, email: user.email })
+    await pool.query(
+      `update user_profiles
+          set city = $2, state = $3, hometown = $4, updated_at = now()
+        where user_id = $1`,
+      [user.id, input.city || null, input.state || null, hometown || null],
+    )
+    if (input.tag) {
+      await pool.query(`update user_profiles set username = $2, updated_at = now() where user_id = $1`, [user.id, input.tag]).catch((error) => {
+        console.error('[profiles] username sync skipped', error)
+      })
+    }
+  } catch (error) {
+    console.error('[profiles] SQL profile sync failed', error)
+  }
+  try {
+    const queueRef = store().collection('queue').doc(user.id)
+    const snap = await queueRef.get()
+    if (snap.exists) {
+      await queueRef.update({
+        region: hometown || 'Hometown not set',
+        tag: input.tag || user.name || 'Player',
+      })
+    }
+  } catch (error) {
+    console.error('[profiles] queue region sync failed', error)
+  }
 }
 
 export async function checkUsername(tag: string, userId: string): Promise<UsernameCheck> {

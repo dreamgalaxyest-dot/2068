@@ -1,6 +1,7 @@
 import { FintechError } from '@/lib/fintech/errors'
 import { headerSecret, readJson, requireArenaUser, respond, secretMatches } from '@/lib/fintech/http'
 import { forceSettle, refundMatch, submitResult } from '@/lib/fintech/settlement'
+import { recordArenaResultHistory } from '@/lib/stats'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
@@ -25,13 +26,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ mat
       return refundMatch(matchId, typeof body.reason === 'string' ? body.reason.slice(0, 200) : 'cancelled by staff')
     }
     if (staff && body.force !== false) {
-      return forceSettle(matchId, {
+      const result = await forceSettle(matchId, {
         winnerSide: body.winnerSide,
         proofUrl: body.proofUrl,
         settledBy: verifier ? 'automated_verifier' : `admin:${user?.id}`,
       })
+      await recordArenaResultHistory(matchId)
+      return result
     }
     if (!user) throw new FintechError(401, 'Sign in required.', 'unauthenticated')
-    return submitResult(user.id, matchId, { winnerSide: body.winnerSide, proofUrl: body.proofUrl })
+    const result = await submitResult(user.id, matchId, { winnerSide: body.winnerSide, proofUrl: body.proofUrl })
+    if (result.settled) await recordArenaResultHistory(matchId)
+    return result
   })
 }

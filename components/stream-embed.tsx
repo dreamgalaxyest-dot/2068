@@ -5,13 +5,13 @@ import { ExternalLink, Play, Volume2, VolumeX } from 'lucide-react'
 import { PLATFORM_LABELS, buildEmbedUrl, isValidSource, parseStreamUrl, sourceHref, type StreamSource } from '@/lib/stream-embed'
 import { cn } from '@/lib/utils'
 
-const EMBEDDABLE = new Set(['twitch', 'youtube'])
+const EMBEDDABLE = new Set(['twitch', 'youtube', 'kick'])
 const LOAD_TIMEOUT_MS = 12000
 
 const noopSubscribe = () => () => {}
 const readHostname = () => window.location.hostname
 
-/** Resolves a pasted Twitch or YouTube link (or an already-parsed source) into a validated source. */
+/** Resolves a pasted Twitch, YouTube or Kick link (or an already-parsed source) into a validated source. */
 function resolveSource(url?: string | null, source?: StreamSource | null): StreamSource | null {
   if (source && isValidSource(source) && EMBEDDABLE.has(source.platform)) return source
   if (!url) return null
@@ -69,7 +69,7 @@ export function StreamEmbed({
     return (
       <div className={cn(frame, className)}>
         <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm text-muted-foreground">
-          No playable Twitch or YouTube stream is attached to this match yet.
+          No playable Twitch, YouTube or Kick stream is attached to this match yet.
         </p>
       </div>
     )

@@ -19,20 +19,24 @@ export type ResultStatus = 'none' | 'submitted' | 'verified' | 'rejected'
 
 /** Queue entries older than this are treated as abandoned. */
 const STALE_MS = 15 * 60 * 1000
-/** A searching player counts as online only while their open page keeps sending heartbeats. */
-const ONLINE_MS = 45 * 1000
+/** A searching player counts as live in the queue only while their open page keeps sending heartbeats. */
+const ONLINE_MS = 12 * 1000
 
 export type AutoMatchStatus = 'matched' | 'live' | 'stopped' | 'complete' | 'cancelled'
 /** Statuses in which a player is still tied to an auto-match and cannot be booked into another. */
 export const ACTIVE_AUTO_STATUSES: readonly AutoMatchStatus[] = ['matched', 'live']
 
+export type QueueEntry = { userId: string; tag: string; mode: QueueMode; region: string; joinedAt: string }
+
 export type QueueSnapshot = {
   counts: Record<QueueMode, number>
+  /** Everyone searching the queue right now: the shared source for the radar blips and counts. */
+  entries: QueueEntry[]
   mine: { mode: QueueMode; region: string; joinedAt: string } | null
   matchId: string | null
 }
 
-const EMPTY: QueueSnapshot = { counts: { team: 0, duel: 0 }, mine: null, matchId: null }
+const EMPTY: QueueSnapshot = { counts: { team: 0, duel: 0 }, entries: [], mine: null, matchId: null }
 
 /**
  * Neon collections:
@@ -62,21 +66,38 @@ export async function getQueueSnapshot(userId?: string, touch = false): Promise<
   if (!isStoreConfigured()) return EMPTY
   try {
     const cutoff = new Date(Date.now() - STALE_MS)
+    const onlineSince = Date.now() - ONLINE_MS
     const snap = await db().collection('queue').where('joinedAt', '>', cutoff).limit(500).get()
     const counts = { team: 0, duel: 0 }
+    const entries: QueueEntry[] = []
+    const stale: Promise<unknown>[] = []
     let mine: QueueSnapshot['mine'] = null
     for (const doc of snap.docs) {
       const d = doc.data()
       const mode: QueueMode | null = d.mode === 'solo' ? 'team' : QUEUE_MODES.includes(d.mode) ? d.mode : null
       if (!mode) continue
-      counts[mode] += 1
       if (userId && doc.id === userId) {
-        mine = { mode, region: String(d.region ?? ''), joinedAt: d.joinedAt.toDate().toISOString() }
         if (touch) await doc.ref.update({ lastSeen: new Date() }).catch(() => undefined)
+        mine = { mode, region: String(d.region ?? ''), joinedAt: d.joinedAt.toDate().toISOString() }
       }
+      const lastSeen = d.lastSeen?.toDate?.().getTime() ?? d.joinedAt?.toDate?.().getTime() ?? 0
+      if (lastSeen <= onlineSince) {
+        // The tab closed without leaving: clear the abandoned entry so counts and blips stay accurate.
+        stale.push(doc.ref.delete().catch(() => undefined))
+        continue
+      }
+      counts[mode] += 1
+      entries.push({
+        userId: doc.id,
+        tag: String(d.tag ?? 'Player'),
+        mode,
+        region: String(d.region ?? ''),
+        joinedAt: d.joinedAt.toDate().toISOString(),
+      })
     }
+    if (stale.length) await Promise.all(stale)
     const matchId = userId ? await currentMatchId(userId) : null
-    return { counts, mine, matchId }
+    return { counts, entries, mine, matchId }
   } catch (error) {
     console.error('[queue] snapshot failed', error)
     return EMPTY
@@ -156,7 +177,7 @@ export async function joinQueue(user: SessionUser, mode: string): Promise<JoinRe
       hostId: opponent.id,
       format: mode === 'team' ? 'team' : '1v1',
       game: '',
-      notForFame: false,
+      notForFame: true,
       open: false,
       stream: null,
       resultStatus: 'none',
