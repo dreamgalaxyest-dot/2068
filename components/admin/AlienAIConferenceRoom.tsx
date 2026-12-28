@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import StreamingAvatar, { AvatarQuality, StreamingEvents, TaskType } from "@heygen/streaming-avatar";
+import { LiveAvatarSession, SessionEvent } from "@heygen/liveavatar-web-sdk";
 import ConferenceWebRTCBridge, { type SpeechRequest } from "@/components/admin/ConferenceWebRTCBridge";
 
 interface ChatMessage {
@@ -113,7 +113,7 @@ export default function AlienAIConferenceRoom() {
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
   const requestRef = useRef<AbortController | null>(null);
 
-  const avatarClientRef = useRef<StreamingAvatar | null>(null);
+  const avatarClientRef = useRef<LiveAvatarSession | null>(null);
   const avatarVideoRef = useRef<HTMLVideoElement | null>(null);
   const [avatarLive, setAvatarLive] = useState(false);
   const [avatarConnecting, setAvatarConnecting] = useState(false);
@@ -144,7 +144,7 @@ export default function AlienAIConferenceRoom() {
   useEffect(() => {
     return () => {
       requestRef.current?.abort();
-      avatarClientRef.current?.stopAvatar().catch(() => {});
+      avatarClientRef.current?.stop().catch(() => {});
     };
   }, []);
 
@@ -163,8 +163,9 @@ export default function AlienAIConferenceRoom() {
 
   const toggleAvatar = async () => {
     if (avatarLive || avatarConnecting) {
-      await avatarClientRef.current?.stopAvatar().catch(() => {});
+      const session = avatarClientRef.current;
       avatarClientRef.current = null;
+      await session?.stop().catch(() => {});
       setAvatarLive(false);
       setAvatarConnecting(false);
       setAvatarStatus(AVATAR_IDLE_STATUS);
@@ -173,30 +174,33 @@ export default function AlienAIConferenceRoom() {
 
     setAvatarConnecting(true);
     setAvatarStatus("Connecting avatar...");
+    let session: LiveAvatarSession | null = null;
     try {
-      const { token, avatarId } = await postJson<{ token: string; avatarId: string }>("/api/admin/avatar-token", {});
-      const avatar = new StreamingAvatar({ token });
-      avatarClientRef.current = avatar;
+      const { token } = await postJson<{ token: string }>("/api/admin/avatar-token", {});
+      // Text-driven: the microphone never opens, so the avatar only says the replies Alien AI generates.
+      const created = new LiveAvatarSession(token, { voiceChat: { autoStart: false, defaultMuted: true } });
+      session = created;
+      avatarClientRef.current = created;
 
-      avatar.on(StreamingEvents.STREAM_READY, (event: { detail?: MediaStream }) => {
-        if (avatarVideoRef.current && event.detail) {
-          avatarVideoRef.current.srcObject = event.detail;
-          avatarVideoRef.current.play().catch(() => {});
-        }
+      created.on(SessionEvent.SESSION_STREAM_READY, () => {
+        if (avatarClientRef.current !== created) return;
+        if (avatarVideoRef.current) created.attach(avatarVideoRef.current);
         setAvatarLive(true);
         setAvatarConnecting(false);
         setAvatarStatus("Live. Replies are spoken by the avatar.");
       });
-      avatar.on(StreamingEvents.STREAM_DISCONNECTED, () => {
+      created.on(SessionEvent.SESSION_DISCONNECTED, () => {
+        if (avatarClientRef.current !== created) return;
         avatarClientRef.current = null;
         setAvatarLive(false);
         setAvatarConnecting(false);
         setAvatarStatus("Avatar disconnected.");
       });
 
-      await avatar.createStartAvatar({ quality: AvatarQuality.High, avatarName: avatarId });
+      await created.start();
     } catch (err) {
-      avatarClientRef.current = null;
+      if (session && avatarClientRef.current === session) avatarClientRef.current = null;
+      await session?.stop().catch(() => {});
       setAvatarLive(false);
       setAvatarConnecting(false);
       setAvatarStatus(err instanceof Error ? err.message : "Could not start the avatar.");
@@ -213,7 +217,14 @@ export default function AlienAIConferenceRoom() {
         .replace(/\s+/g, " ")
         .trim()
         .slice(0, 600);
-      if (spoken) await client.speak({ text: spoken, taskType: TaskType.REPEAT }).catch(() => {});
+      if (spoken) {
+        try {
+          client.interrupt();
+          client.repeat(spoken);
+        } catch {
+          // A dropped avatar connection should not break the chat; the transcript still shows the reply.
+        }
+      }
       return;
     }
     speechIdRef.current += 1;
