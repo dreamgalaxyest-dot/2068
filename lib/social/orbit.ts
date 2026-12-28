@@ -240,10 +240,13 @@ export async function setOrbitLive(threadId: string, userId: string, active: boo
   await assertMember(threadId, userId)
   await expireStaleLive().catch(() => undefined)
   if (active) {
-    await pool.query(
-      `update orbit_threads set live_active = true, live_host_id = $2, live_started_at = now(), live_host_seen = now() where id = $1`,
+    // Stale sessions were cleared above, so a session that is still active belongs to its current host.
+    const started = await pool.query(
+      `update orbit_threads set live_active = true, live_host_id = $2, live_started_at = now(), live_host_seen = now()
+        where id = $1 and (live_active = false or live_host_id = $2)`,
       [threadId, userId],
     )
+    if (!started.rowCount) throw new FintechError(409, 'An Orbit Live session is already running in this thread.', 'live_in_progress')
     await postMessage(threadId, userId, 'started an Orbit Live session', 'live')
     return
   }
@@ -469,7 +472,10 @@ export async function actOnCall(
     `select state from orbit_call_participants where call_id = $1 and user_id = $2`,
     [callId, userId],
   )
-  if (!mine[0] && action !== 'decline') throw new FintechError(403, 'You were not invited to this call.', 'forbidden')
+  if (!mine[0]) throw new FintechError(403, 'You were not invited to this call.', 'forbidden')
+  if (action === 'end' && userId !== fresh.host_id) {
+    throw new FintechError(403, 'Only the host can end this call for everyone.', 'forbidden')
+  }
 
   if (action === 'accept') {
     await pool.query(

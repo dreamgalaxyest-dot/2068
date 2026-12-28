@@ -2,7 +2,8 @@ import { NextRequest } from "next/server";
 import { pool } from "@/lib/db";
 import { FintechError } from "@/lib/fintech/errors";
 import { respond, readJson } from "@/lib/fintech/http";
-import { getSessionUser } from "@/lib/session";
+import { getSessionUser, isAdmin } from "@/lib/session";
+import { parseWagerCb } from "@/lib/social/wagers";
 
 export const dynamic = "force-dynamic";
 
@@ -46,8 +47,9 @@ export async function POST(req: NextRequest) {
 
     const gameTitle = typeof body.gameTitle === "string" ? body.gameTitle.trim().slice(0, 80) : "";
     const matchType = typeof body.matchType === "string" && body.matchType.trim() ? body.matchType.trim().slice(0, 60) : "1v1 Ranked Duel";
-    const wagerCb = Number.isFinite(Number(body.wagerCb)) ? Math.max(0, Math.floor(Number(body.wagerCb))) : 0;
-    const isPromoted = body.isPromoted === true;
+    const wagerCb = parseWagerCb(body.wagerCb);
+    // Promotion is a paid placement and no payment is verified here, so only admins can switch it on.
+    const isPromoted = body.isPromoted === true && isAdmin(user);
     const scheduledDate = typeof body.scheduledDate === "string" ? body.scheduledDate : "";
     if (!gameTitle || !/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)) {
       throw new FintechError(400, "Game title and a YYYY-MM-DD date are required.", "invalid_input");
@@ -56,11 +58,18 @@ export async function POST(req: NextRequest) {
     if (Number.isNaN(day.getTime())) throw new FintechError(400, "Invalid date.", "invalid_input");
     const today = new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z");
     if (day < today) throw new FintechError(400, "Pick today or a later date.", "invalid_input");
+    if (day.toISOString().slice(0, 10) !== scheduledDate) throw new FintechError(400, "Invalid date.", "invalid_input");
+    if (day.getTime() - today.getTime() > 14 * 86_400_000) {
+      throw new FintechError(400, "Matches can be scheduled up to two weeks ahead.", "invalid_input");
+    }
 
     const client = await pool.connect();
     try {
       await client.query("BEGIN");
       // One booking writer per day at a time, so the cap check and insert are one step.
+      // Player lock first, then day lock, always in this order: two bookings by one player on different days
+      // can no longer both pass the once-per-week check.
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`match-user:${user.id}`]);
       await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`match-day:${scheduledDate}`]);
 
       // One match per player per ISO week (Monday-Sunday).

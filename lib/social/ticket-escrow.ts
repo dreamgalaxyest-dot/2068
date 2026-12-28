@@ -32,6 +32,9 @@ const num = (value: unknown) => Number(value ?? 0)
  */
 export async function escrowStake(q: Q, matchId: string, userId: string, cb: number): Promise<boolean> {
   if (!Number.isInteger(cb) || cb <= 0) return false
+  // Serialize with release/refund/settle: a ticket that is no longer locked can never take a new stake.
+  const ticket = await q(`select status from match_tickets where match_id = $1 for update`, [matchId])
+  if (ticket.rows[0] && ticket.rows[0].status !== 'locked') return false
   const inserted = await q(
     `insert into cb_escrow_ledger (match_id, user_id, kind, amount_cb, idempotency_key, note)
      values ($1, $2, 'stake_lock', $3, $4, 'Stake held in match escrow')
@@ -57,6 +60,7 @@ export async function escrowStake(q: Q, matchId: string, userId: string, cb: num
 
 /** Releases everything held in escrow for the match: to the winner (payout) or back to each staker (refund). */
 export async function releaseEscrow(q: Q, matchId: string, outcome: { winnerId: string } | 'refund'): Promise<number> {
+  await q(`select 1 from match_tickets where match_id = $1 for update`, [matchId])
   const done = await q(`select 1 from cb_escrow_ledger where match_id = $1 and kind in ('payout_release', 'refund_release') limit 1`, [matchId])
   if (done.rows[0]) return 0
   const stakes = await q(`select user_id, amount_cb::int as amount from cb_escrow_ledger where match_id = $1 and kind = 'stake_lock' order by id`, [matchId])
@@ -67,6 +71,7 @@ export async function releaseEscrow(q: Q, matchId: string, outcome: { winnerId: 
       `update wallets set cloutbucks_balance = cloutbucks_balance + $2, updated_at = now() where user_id = $1 returning cloutbucks_balance::float8 as balance`,
       [userId, amount],
     )
+    if (!wallet.rows[0]) throw new FintechError(500, 'Escrow release failed: wallet not found.', 'wallet_missing')
     await q(
       `insert into cloutbucks_ledger (user_id, kind, delta, match_id, note) values ($1, $2, $3, $4, $5)`,
       [userId, kind === 'payout_release' ? 'wager_win' : 'wager_refund', amount * 100, matchId, note],
@@ -126,6 +131,13 @@ export async function settleTicketCore(q: Q, matchId: string, winnerId: string |
     const refunded = await refundTicketCore(q, matchId)
     return { settled: false, srAwarded: false, potCb: refunded }
   }
+  const found = await q(`select player1_id, player2_id, status from match_tickets where match_id = $1 for update`, [matchId])
+  const current = found.rows[0]
+  if (!current || current.status !== 'locked') return { settled: false, srAwarded: false, potCb: 0 }
+  const entrants = [current.player1_id, current.player2_id].map((id) => (id == null ? null : String(id)))
+  if (!entrants.includes(winnerId)) {
+    throw new FintechError(400, 'The winner must be one of the two players on this ticket.', 'invalid_winner')
+  }
   const res = await q(
     `update match_tickets set status = 'settled', settled_at = now(), winner_id = $2
       where match_id = $1 and status = 'locked' returning player1_id, player2_id`,
@@ -145,6 +157,7 @@ export async function settleTicketCore(q: Q, matchId: string, winnerId: string |
 
 /** Returns every held stake. Works for a locked ticket and for an open challenge that never found an opponent. */
 export async function refundTicketCore(q: Q, matchId: string): Promise<number> {
+  await q(`select 1 from match_tickets where match_id = $1 for update`, [matchId])
   await q(`update match_tickets set status = 'refunded', settled_at = now() where match_id = $1 and status = 'locked'`, [matchId])
   return releaseEscrow(q, matchId, 'refund')
 }
