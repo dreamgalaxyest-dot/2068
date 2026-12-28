@@ -9,6 +9,12 @@ const nextConfig = {
       { source: '/matchmaking/lobby/:id', destination: '/lobby/:id', permanent: false },
     ]
   },
+  async rewrites() {
+    return [
+      // Providers are configured with https://dreamgalaxyest.com/webhooks; the handler lives under /api.
+      { source: '/webhooks', destination: '/api/webhooks' },
+    ]
+  },
   async headers() {
     return [
       {
