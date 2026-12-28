@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { OrbitCall } from '@/lib/social/orbit'
 
 type OrbitCallSignal = { id: number; from: string; type: 'offer' | 'answer' | 'ice'; payload: unknown }
@@ -440,9 +440,21 @@ export function useOrbitCall(threadId: string, callId: string, viewerId: string,
   const [engine] = useState(() => new OrbitCallEngine(threadId, callId, viewerId, isHost, onEnded))
   const state = useSyncExternalStore(engine.subscribe, engine.getSnapshot, engine.getServerSnapshot)
 
+  // React Strict Mode runs mount → cleanup → mount in dev. Defer the hang-up on unmount by a moment so a
+  // same-commit remount cancels it instead of ending the call that just started.
+  const disposeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
+    if (disposeTimer.current) {
+      clearTimeout(disposeTimer.current)
+      disposeTimer.current = null
+    }
     void engine.start()
-    return () => engine.dispose()
+    return () => {
+      disposeTimer.current = setTimeout(() => {
+        disposeTimer.current = null
+        engine.dispose()
+      }, 250)
+    }
     // The engine lifetime is tied to the call id; a new call gets a new panel key.
   }, [engine])
 

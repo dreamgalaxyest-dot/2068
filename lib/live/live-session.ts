@@ -82,6 +82,7 @@ type PeerLink = {
   senders: Map<MediaStreamTrack, RTCRtpSender>
   remoteStreams: Map<string, MediaStream>
   remoteKinds: StreamMeta['streams']
+  pendingIce: RTCIceCandidateInit[]
   prev?: { at: number; bytesOut: number; bytesIn: number; lost: number; received: number }
 }
 
@@ -465,6 +466,7 @@ export class LiveSession {
       senders: new Map(),
       remoteStreams: new Map(),
       remoteKinds: {},
+      pendingIce: [],
     }
     this.links.set(peerId, link)
 
@@ -575,20 +577,39 @@ export class LiveSession {
       return
     }
     if (type === 'ice') {
+      const candidate = payload as RTCIceCandidateInit
+      if (!candidate || typeof candidate.candidate !== 'string') return
+      if (!pc.remoteDescription) {
+        link.pendingIce.push(candidate)
+        return
+      }
       try {
-        await pc.addIceCandidate(payload as RTCIceCandidateInit)
+        await pc.addIceCandidate(candidate)
       } catch (error) {
-        if (!link.ignoreOffer) throw error
+        if (!link.ignoreOffer) console.warn('[live] addIceCandidate failed', error)
       }
       return
     }
 
     const description = payload as RTCSessionDescriptionInit
+    if (!description || typeof description.sdp !== 'string') return
+    // A duplicate or late answer (for example after a reconnect replay) has no pending offer to attach to.
+    if (type === 'answer' && pc.signalingState !== 'have-local-offer') return
     const offerCollision = type === 'offer' && (link.makingOffer || pc.signalingState !== 'stable')
     link.ignoreOffer = !link.polite && offerCollision
     if (link.ignoreOffer) return
+    if (offerCollision && link.polite && pc.signalingState !== 'stable') {
+      await pc.setLocalDescription({ type: 'rollback' }).catch(() => undefined)
+    }
 
     await pc.setRemoteDescription(description)
+    for (const candidate of link.pendingIce.splice(0)) {
+      try {
+        await pc.addIceCandidate(candidate)
+      } catch {
+        // The peer may have left while candidates were queued.
+      }
+    }
     if (type === 'offer') {
       await pc.setLocalDescription()
       if (pc.localDescription) this.send(link.peerId, 'answer', pc.localDescription.toJSON())

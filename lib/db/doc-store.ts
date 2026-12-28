@@ -53,6 +53,22 @@ export class Timestamp {
   }
 }
 
+/**
+ * Next.js bundles server actions, route handlers and pages as separate module graphs that share one Postgres
+ * store, so a Timestamp created by one copy of this module must still be recognised by another. `instanceof`
+ * fails across copies, and the value would be stored as the plain object `{ ms: ... }` instead of `{ __ts }`.
+ */
+function isTimestamp(value: unknown): value is Timestamp {
+  if (value instanceof Timestamp) return true
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as { ms?: unknown }).ms === 'number' &&
+    typeof (value as { toDate?: unknown }).toDate === 'function' &&
+    typeof (value as { toMillis?: unknown }).toMillis === 'function'
+  )
+}
+
 type FieldOpKind = 'increment' | 'serverTimestamp' | 'delete' | 'arrayUnion' | 'arrayRemove'
 
 // Next.js bundles server actions and pages as separate module graphs that share one globalThis store, so a
@@ -90,14 +106,14 @@ function isPlain(value: unknown): value is DocumentData {
     value !== null &&
     !Array.isArray(value) &&
     !(value instanceof Date) &&
-    !(value instanceof Timestamp) &&
+    !isTimestamp(value) &&
     !isFieldOp(value)
   )
 }
 
 function encode(value: unknown): unknown {
   if (value instanceof Date) return { [TS_KEY]: value.toISOString() }
-  if (value instanceof Timestamp) return { [TS_KEY]: value.toDate().toISOString() }
+  if (isTimestamp(value)) return { [TS_KEY]: value.toDate().toISOString() }
   if (Array.isArray(value)) return value.map(encode)
   if (isPlain(value)) {
     const out: DocumentData = {}
@@ -116,6 +132,10 @@ function decode(value: unknown): unknown {
     const keys = Object.keys(record)
     if (keys.length === 1 && keys[0] === TS_KEY && typeof record[TS_KEY] === 'string') {
       return new Timestamp(Date.parse(record[TS_KEY]))
+    }
+    // Older rows written across module copies stored a Timestamp as its internal shape `{ ms }`; read it back.
+    if (keys.length === 1 && keys[0] === 'ms' && typeof record.ms === 'number') {
+      return new Timestamp(record.ms)
     }
     const out: DocumentData = {}
     for (const key of keys) out[key] = decode(record[key])

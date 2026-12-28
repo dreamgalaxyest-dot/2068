@@ -33,7 +33,7 @@ export default async function LeaderboardsPage() {
         ))}
       </ol>
 
-      <Panel title="Top players" description="Ranked by total points. Players appear after their first verified match.">
+      <Panel title="Top players" description="Ranked by total points. Verified results move each player up the board.">
         {leaderboard.length === 0 ? (
           <EmptyState icon={Trophy} title="No ranked players yet" description="Play a verified match to claim the first spot." />
         ) : (
