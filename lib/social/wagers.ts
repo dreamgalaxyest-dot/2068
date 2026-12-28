@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import type { Tx } from '@/lib/fintech/db'
 import { FintechError } from '@/lib/fintech/errors'
+import { drizzleQ, escrowStake, refundTicketCore, settleTicketCore, type TicketSettlement } from '@/lib/social/ticket-escrow'
 
 export const MAX_WAGER_CB = 100_000
 
@@ -14,86 +15,56 @@ export function parseWagerCb(value: unknown): number {
   return n
 }
 
-type BalanceRow = { user_id: string; balance: string }
-
-async function lockBalances(tx: Tx, userIds: string[]): Promise<Map<string, number>> {
-  const res = await tx.execute(
-    sql`select user_id, cloutbucks_balance::text as balance from wallets where user_id in (${sql.join(userIds.map((id) => sql`${id}`), sql`, `)}) order by user_id for update`,
-  )
-  return new Map((res.rows as BalanceRow[]).map((r) => [r.user_id, Number(r.balance)]))
-}
-
-/** Records the poster's wager on an open challenge. Verifies `wager <= balance` before the challenge is posted. */
+/**
+ * Records the poster's wager on an open challenge and holds the stake in escrow immediately, so the CB can no
+ * longer be spent elsewhere while the challenge waits for an opponent.
+ */
 export async function recordWagerOffer(tx: Tx, matchId: string, userId: string, cb: number) {
   if (cb <= 0) return
-  const balances = await lockBalances(tx, [userId])
-  if ((balances.get(userId) ?? 0) < cb) {
-    throw new FintechError(402, 'Your wager is more than your CloutBucks balance.', 'insufficient_cloutbucks')
-  }
-  await tx.execute(sql`insert into match_wager_offers (match_id, user_id, cloutbucks) values (${matchId}, ${userId}, ${cb})`)
+  await tx.execute(sql`insert into match_wager_offers (match_id, user_id, cloutbucks, escrowed) values (${matchId}, ${userId}, ${cb}, true)`)
+  await escrowStake(drizzleQ(tx), matchId, userId, cb)
 }
 
 /**
- * Locks the official match ticket the moment two competitors are paired. Any wager offered on the challenge is
- * escrowed from BOTH wallets inside the caller's transaction, so a ticket never exists half-funded.
+ * Locks the official match ticket the moment two competitors are paired. The poster's stake is already in
+ * escrow; the challenger's is taken now. The ticket is locked in stone in the same transaction, so a ticket never
+ * exists half-funded or editable.
  */
 export async function lockMatchTicket(
   tx: Tx,
   t: { matchId: string; player1Id: string; player2Id: string; gameTitle: string; platform: string },
 ) {
+  const q = drizzleQ(tx)
   const offer = await tx.execute(sql`select cloutbucks::int as cb from match_wager_offers where match_id = ${t.matchId} for update`)
   const wager = Number((offer.rows[0] as { cb?: number } | undefined)?.cb ?? 0)
 
   if (wager > 0) {
-    const balances = await lockBalances(tx, [t.player1Id, t.player2Id])
-    for (const id of [t.player1Id, t.player2Id]) {
-      if ((balances.get(id) ?? 0) < wager) {
-        throw new FintechError(402, `Both competitors need at least ${wager.toLocaleString('en-US')} CB to cover this wager.`, 'insufficient_cloutbucks')
-      }
-    }
-    for (const id of [t.player1Id, t.player2Id]) {
-      await tx.execute(sql`update wallets set cloutbucks_balance = cloutbucks_balance - ${wager}, updated_at = now() where user_id = ${id}`)
-      await tx.execute(
-        sql`insert into cloutbucks_ledger (user_id, kind, delta, match_id, note) values (${id}, 'wager_lock', ${-wager * 100}, ${t.matchId}, 'Wager escrowed into match ticket')`,
-      )
-    }
+    // Idempotent per user: a poster whose stake was escrowed at creation is not charged twice.
+    for (const id of [t.player1Id, t.player2Id].sort()) await escrowStake(q, t.matchId, id, wager)
   }
   await tx.execute(
-    sql`insert into match_tickets (match_id, game_title, platform, player1_id, player2_id, wager_cloutbucks)
-        values (${t.matchId}, ${t.gameTitle}, ${t.platform}, ${t.player1Id}, ${t.player2Id}, ${wager})
+    sql`insert into match_tickets (match_id, game_title, platform, player1_id, player2_id, wager_cloutbucks, locked_in_stone_at)
+        values (${t.matchId}, ${t.gameTitle}, ${t.platform}, ${t.player1Id}, ${t.player2Id}, ${wager}, now())
         on conflict (match_id) do nothing`,
   )
   await tx.execute(sql`delete from match_wager_offers where match_id = ${t.matchId}`)
 }
 
-/** Pays the escrowed pool to the winner. Idempotent: only a still-locked ticket settles. */
-export async function settleTicket(tx: Tx, matchId: string, winnerId: string | null) {
-  const res = await tx.execute(
-    sql`update match_tickets set status = 'settled', settled_at = now(), winner_id = ${winnerId}
-        where match_id = ${matchId} and status = 'locked' returning wager_cloutbucks::int as wager`,
-  )
-  const wager = Number((res.rows[0] as { wager?: number } | undefined)?.wager ?? 0)
-  if (!res.rows[0] || wager <= 0 || !winnerId) return
-  const pot = wager * 2
-  await tx.execute(sql`update wallets set cloutbucks_balance = cloutbucks_balance + ${pot}, updated_at = now() where user_id = ${winnerId}`)
-  await tx.execute(
-    sql`insert into cloutbucks_ledger (user_id, kind, delta, match_id, note) values (${winnerId}, 'wager_win', ${pot * 100}, ${matchId}, 'Match ticket payout')`,
-  )
+/** True when the match has a locked two-player ticket, whose SR reward replaces rating-formula changes. */
+export async function hasLockedTicket(tx: Tx, matchId: string): Promise<boolean> {
+  const res = await tx.execute(sql`select 1 from match_tickets where match_id = ${matchId} and status = 'locked' and player2_id is not null limit 1`)
+  return res.rows.length > 0
 }
 
-/** Returns each player's wager when a match is cancelled. */
+/**
+ * Pays the escrowed pot to the winner and awards +100 SR to the winner and +25 SR to the loser.
+ * Idempotent: only a still-locked ticket settles.
+ */
+export async function settleTicket(tx: Tx, matchId: string, winnerId: string | null): Promise<TicketSettlement> {
+  return settleTicketCore(drizzleQ(tx), matchId, winnerId)
+}
+
+/** Returns each held stake when a match is cancelled, including a challenge that never found an opponent. */
 export async function refundTicket(tx: Tx, matchId: string) {
-  const res = await tx.execute(
-    sql`update match_tickets set status = 'refunded', settled_at = now()
-        where match_id = ${matchId} and status = 'locked'
-        returning wager_cloutbucks::int as wager, player1_id, player2_id`,
-  )
-  const row = res.rows[0] as { wager: number; player1_id: string; player2_id: string } | undefined
-  if (!row || row.wager <= 0) return
-  for (const id of [row.player1_id, row.player2_id]) {
-    await tx.execute(sql`update wallets set cloutbucks_balance = cloutbucks_balance + ${row.wager}, updated_at = now() where user_id = ${id}`)
-    await tx.execute(
-      sql`insert into cloutbucks_ledger (user_id, kind, delta, match_id, note) values (${id}, 'wager_refund', ${row.wager * 100}, ${matchId}, 'Match cancelled - wager returned')`,
-    )
-  }
+  await refundTicketCore(drizzleQ(tx), matchId)
 }

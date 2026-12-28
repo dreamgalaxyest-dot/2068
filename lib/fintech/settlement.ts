@@ -17,7 +17,7 @@ import { FintechError } from '@/lib/fintech/errors'
 import { adjustWallet, ledgerKeyExists, postJournal, type Leg } from '@/lib/fintech/ledger'
 import { centsFromDb, dbMoney, formatCents } from '@/lib/fintech/money'
 import { BASE_SR_POINTS, BR_PER_DOLLAR, SPLITS, SR_MULTIPLIER, rankTierFor } from '@/lib/fintech/policy'
-import { refundTicket, settleTicket } from '@/lib/social/wagers'
+import { hasLockedTicket, refundTicket, settleTicket } from '@/lib/social/wagers'
 
 type Side = 'A' | 'B'
 type MatchRow = typeof arenaMatches.$inferSelect
@@ -123,7 +123,9 @@ async function settleLocked(tx: Tx, match: MatchRow, outcome: { winnerSide: Side
     })
   }
 
-  await applyRatings(tx, match, participants, outcome.winnerSide, backers)
+  // A locked two-player ticket awards its own fixed SR (+100 win / +25 loss), so the rating formula must not also move SR.
+  const ticketAwardsSr = match.mode !== 'solo' && (await hasLockedTicket(tx, match.id))
+  await applyRatings(tx, match, participants, outcome.winnerSide, backers, ticketAwardsSr)
 
   await tx
     .update(arenaMatches)
@@ -170,6 +172,7 @@ async function applyRatings(
   participants: (typeof arenaMatchParticipants.$inferSelect)[],
   winnerSide: Side,
   backers: (typeof arenaMatchBackers.$inferSelect)[],
+  ticketAwardsSr = false,
 ) {
   const profileRows = await tx
     .select()
@@ -201,7 +204,9 @@ async function applyRatings(
     let skillRating = profile.skillRating
     let skillRd = Number(profile.skillRd)
     let skillVolatility = Number(profile.skillVolatility)
-    if (match.mode === 'solo' || !opponent) {
+    if (ticketAwardsSr) {
+      // SR is awarded by the locked ticket at settlement.
+    } else if (match.mode === 'solo' || !opponent) {
       skillRating += won ? BASE_SR_POINTS * multiplier : 0
     } else {
       const next = glicko2Update(
