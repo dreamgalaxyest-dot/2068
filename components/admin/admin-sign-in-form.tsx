@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Fingerprint, ShieldCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { PasswordInput } from '@/components/password-input'
 import { authClient } from '@/lib/auth-client'
 import { signInErrorMessage } from '@/lib/auth-errors'
 
@@ -233,7 +234,7 @@ export function AdminSignInForm({ next, signedInEmail }: { next: string; signedI
         <label htmlFor="admin-password" className="text-sm font-medium">
           Password
         </label>
-        <input id="admin-password" name="password" type="password" required minLength={8} autoComplete="current-password" className={inputClass} />
+        <PasswordInput id="admin-password" name="password" required minLength={8} autoComplete="current-password" className={inputClass} />
         <Link href="/forgot-password" className="self-end text-sm font-medium text-accent hover:underline">
           Forgot password?
         </Link>

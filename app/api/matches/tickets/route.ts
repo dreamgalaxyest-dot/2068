@@ -76,6 +76,7 @@ export async function GET(request: Request) {
           COALESCE(t.scheduled_for, t.locked_at::date)::text AS scheduled_date,
           t.locked_at AS created_at,
           t.settled_at AS settled_at,
+          t.locked_in_stone_at AS locked_in_stone_at,
           t.winner_id AS winner_id,
           t.is_promoted AS is_promoted,
           t.promo_share_slug AS promo_share_slug,

@@ -1,8 +1,10 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
+import { CheckCheck, Lock, Share2, Video } from "lucide-react";
 import { officialTierName } from "@/lib/tiers";
+import { formatAmerican, matchOdds, SR_LOSS_AWARD, SR_WIN_AWARD, type SideOdds } from "@/lib/social/odds";
 
 export interface MatchTicketData {
   id: string;
@@ -15,6 +17,8 @@ export interface MatchTicketData {
   status: "open" | "locked_in_escrow" | "verifying" | "settled" | "disputed" | "refunded";
   wager_cb: number | string;
   winner_id?: string | null;
+  /** Set once both sides are confirmed. From then on the ticket cannot be edited, re-staked or cancelled. */
+  locked_in_stone_at?: string | null;
   player1_id: string;
   player1_gamertag: string;
   player1_hometown?: string | null;
@@ -23,7 +27,7 @@ export interface MatchTicketData {
   player1_tier: string;
   player1_record?: string | null;
   player1_score?: number | null;
-  player1_odds_tag: "FAVORITE" | "UNDERDOG" | "TIE" | "OPEN";
+  player1_odds_tag: "FAVORITE" | "UNDERDOG" | "TIE" | "EVEN" | "OPEN";
   player2_id?: string | null;
   player2_gamertag?: string | null;
   player2_hometown?: string | null;
@@ -32,55 +36,92 @@ export interface MatchTicketData {
   player2_tier?: string | null;
   player2_record?: string | null;
   player2_score?: number | null;
-  player2_odds_tag: "FAVORITE" | "UNDERDOG" | "TIE" | "OPEN";
+  player2_odds_tag: "FAVORITE" | "UNDERDOG" | "TIE" | "EVEN" | "OPEN";
   is_promoted?: boolean;
   promo_share_slug?: string | null;
 }
 
-const tierLabel = (tier?: string | null) => officialTierName(tier ?? null);
-const dateLabel = (value?: string | null) => {
-  if (!value) return "Date TBD";
-  const iso = /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T12:00:00` : value;
-  const date = new Date(iso);
-  return Number.isNaN(date.getTime())
-    ? "Date TBD"
-    : date.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+const NA_EAST = new Set("ME NH VT MA RI CT NY NJ PA DE MD DC VA WV NC SC GA FL OH MI IN KY TN AL".split(" "));
+const NA_CENTRAL = new Set("IL WI MN IA MO AR LA MS ND SD NE KS OK TX".split(" "));
+const NA_WEST = new Set("MT WY CO NM ID UT AZ NV WA OR CA AK HI".split(" "));
+
+/** Region pill text such as "CHICAGO, IL • NA EAST", built from the player's synced hometown. */
+function regionLabel(hometown?: string | null): { place: string; region: string; pill: string } {
+  const place = (hometown ?? "").trim().toUpperCase();
+  const state = /,\s*([A-Z]{2})\b/.exec(place)?.[1];
+  const region = !state ? "" : NA_EAST.has(state) ? "NA EAST" : NA_CENTRAL.has(state) ? "NA CENTRAL" : NA_WEST.has(state) ? "NA WEST" : "";
+  return { place, region, pill: [place, region].filter(Boolean).join(" • ") };
+}
+
+const tierLabel = (tier?: string | null) => officialTierName(tier ?? null).toUpperCase();
+
+/** Real gamertag only: never "Player A", "Side B" or a raw room slug. */
+const displayTag = (tag?: string | null, fallback = "Challenger") => {
+  const clean = (tag ?? "").trim();
+  if (clean && !/^(player|player [ab]|side [ab]|solo-.*)$/i.test(clean)) return clean;
+  return fallback;
 };
 
-/** Real gamertag only: falls back to a readable label, never "Player A" or a raw room slug. */
-const displayTag = (tag?: string | null, fallback?: string) => {
-  const clean = (tag ?? "").trim();
-  if (clean && !/^(player|player [ab]|side [ab])$/i.test(clean)) return clean;
-  return fallback?.trim() || "Challenger";
+const tierTone = (tier?: string | null) => {
+  const name = tierLabel(tier);
+  if (name.includes("GOLD") || name.includes("PLATINUM") || name.includes("DIAMOND")) return "border-amber-400/40 bg-amber-500/15 text-amber-200";
+  if (name.includes("BRONZE")) return "border-orange-400/40 bg-orange-500/15 text-orange-200";
+  return "border-slate-300/30 bg-slate-400/15 text-slate-200";
 };
 
 function TicketAvatar({ avatar, tag }: { avatar?: string | null; tag: string }) {
   if (avatar && /^(data:image\/|https?:\/\/|\/)/.test(avatar)) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={avatar} alt="" className="size-9 shrink-0 rounded-full border border-white/15 object-cover" />;
+    return <img src={avatar} alt={`${tag} avatar`} className="size-12 shrink-0 rounded-full border-2 border-white/25 object-cover" />;
   }
   return (
-    <span className="flex size-9 shrink-0 items-center justify-center rounded-full border border-cyan-400/40 bg-cyan-500/15 text-sm font-black text-cyan-200">
+    <span
+      aria-hidden="true"
+      className="flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-white/25 bg-white/10 text-lg font-black text-white"
+    >
       {tag.replace(/^@/, "").slice(0, 1).toUpperCase() || "D"}
     </span>
   );
 }
 
-function OddsTagPill({ tag }: { tag: string }) {
-  if (tag === "OPEN") return null;
-  const styles =
-    tag === "FAVORITE"
-      ? "bg-emerald-500/20 text-emerald-300 border-emerald-400/40"
-      : tag === "UNDERDOG"
-      ? "bg-amber-500/20 text-amber-300 border-amber-400/40"
-      : "bg-cyan-500/20 text-cyan-300 border-cyan-400/40";
-
+function OddsBadge({ odds }: { odds: SideOdds | null }) {
+  if (!odds || odds.tag === "OPEN") return null;
+  const tone =
+    odds.tag === "FAVORITE"
+      ? "bg-[#19f08a] text-[#04120b]"
+      : odds.tag === "UNDERDOG"
+      ? "bg-[#9b4dff] text-white"
+      : "bg-cyan-400 text-[#04121a]";
   return (
-    <span className={`rounded-full border px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${styles}`}>
-      {tag}
-    </span>
+    <span className={`rounded px-2 py-0.5 text-[10px] font-extrabold uppercase tracking-wider ${tone}`}>{odds.label}</span>
   );
 }
+
+/** Decorative scan strip. Bar widths come from the ticket code so each ticket always draws the same pattern. */
+function Barcode({ seed }: { seed: string }) {
+  let h = 2166136261;
+  for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const bars = Array.from({ length: 64 }, () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0;
+    return 1 + (h % 3);
+  });
+  return (
+    <div aria-hidden="true" className="flex h-9 items-stretch gap-[2px] overflow-hidden">
+      {bars.map((w, i) => (
+        <span key={i} className="bg-slate-300/70" style={{ width: w, flexShrink: 0 }} />
+      ))}
+    </div>
+  );
+}
+
+const STATUS_STYLE: Record<string, string> = {
+  LIVE: "border-[#19f08a]/70 bg-[#19f08a]/10 text-[#19f08a]",
+  OPEN: "border-cyan-300/50 bg-cyan-400/10 text-cyan-200",
+  SETTLED: "border-slate-300/40 bg-white/10 text-slate-200",
+  VERIFYING: "border-amber-300/50 bg-amber-400/10 text-amber-200",
+  DISPUTED: "border-rose-400/50 bg-rose-500/10 text-rose-300",
+  REFUNDED: "border-slate-400/40 bg-white/5 text-slate-300",
+};
 
 export default function DGMatchTicket({
   ticket,
@@ -96,233 +137,239 @@ export default function DGMatchTicket({
   href?: string;
   joinPending?: boolean;
 }) {
+  const [shareNote, setShareNote] = useState("");
   const matchId = ticket.match_id || ticket.id;
-  const p1Tag = displayTag(ticket.player1_gamertag, ticket.player1_gamertag);
+  const p1Tag = displayTag(ticket.player1_gamertag);
   const p2Tag = ticket.player2_gamertag ? displayTag(ticket.player2_gamertag) : null;
-  const wagerNum = Number(ticket.wager_cb || 0);
-  const totalPot = wagerNum * 2;
-  const isSettled = ticket.status === "settled" || ticket.status === "refunded" ? ticket.status === "settled" : false;
   const hasOpponent = Boolean(ticket.player2_id && p2Tag);
-  const p1Sr = Number(ticket.player1_sr ?? 0);
-  const p2Sr = Number(ticket.player2_sr ?? 0);
-  const srGap = Math.abs(p1Sr - p2Sr);
-  const favorite =
-    ticket.player1_odds_tag === "FAVORITE"
-      ? p1Tag
-      : ticket.player2_odds_tag === "FAVORITE" && p2Tag
-      ? p2Tag
-      : null;
-  const underdog =
-    ticket.player1_odds_tag === "UNDERDOG"
-      ? p1Tag
-      : ticket.player2_odds_tag === "UNDERDOG" && p2Tag
-      ? p2Tag
-      : null;
-  const displayStatus =
-    !hasOpponent && ticket.status === "locked_in_escrow"
-      ? "OPEN"
-      : ticket.status === "locked_in_escrow" && wagerNum === 0
-      ? "MATCH SET"
-      : ticket.status.replaceAll("_", " ");
-  const p1Won = isSettled && ticket.winner_id === ticket.player1_id;
-  const p2Won = isSettled && Boolean(ticket.winner_id) && ticket.winner_id === ticket.player2_id;
+  const stake = Number(ticket.wager_cb || 0);
+  const isSettled = ticket.status === "settled";
+  const isClosed = isSettled || ticket.status === "refunded";
+  const lockedInStone = Boolean(ticket.locked_in_stone_at) && ticket.status !== "refunded";
 
-  const viewerResult =
-    isSettled && viewerUserId
-      ? ticket.winner_id === viewerUserId
-        ? "WON"
-        : "LOST"
-      : null;
+  const [odds1, odds2] = hasOpponent
+    ? matchOdds(Number(ticket.player1_sr ?? 500), Number(ticket.player2_sr ?? 500))
+    : [null, null];
 
-  const title = (ticket.game_title || "").trim() && !/^open challenge$/i.test((ticket.game_title || "").trim())
+  const statusLabel =
+    ticket.status === "settled"
+      ? "SETTLED"
+      : ticket.status === "refunded"
+      ? "REFUNDED"
+      : ticket.status === "verifying"
+      ? "VERIFYING"
+      : ticket.status === "disputed"
+      ? "DISPUTED"
+      : hasOpponent
+      ? "LIVE"
+      : "OPEN";
+
+  const title = ((ticket.game_title || "").trim() && !/^open challenge$/i.test((ticket.game_title || "").trim()))
     ? ticket.game_title.trim()
     : `${p1Tag}'s ${ticket.match_type || "Open Challenge"}`;
 
-  return (
-    <div className="relative overflow-hidden rounded-2xl border border-emerald-500/35 bg-[#090d16] text-white shadow-2xl">
-      <div className="h-1.5 w-full bg-gradient-to-r from-emerald-400 via-cyan-400 to-amber-400" />
+  const region = regionLabel(ticket.player1_hometown);
+  const platformLine = [ticket.platform?.trim().toUpperCase(), region.region, region.place].filter(Boolean).join(" • ") || "ANY PLATFORM";
+  const code = ticket.ticket_code || `DG-${matchId.slice(0, 8).toUpperCase()}`;
+  const viewerIsHost = Boolean(viewerUserId) && viewerUserId === ticket.player1_id;
+  const viewerResult = isSettled && viewerUserId ? (ticket.winner_id === viewerUserId ? "WON" : ticket.player1_id === viewerUserId || ticket.player2_id === viewerUserId ? "LOST" : null) : null;
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#0d1322] px-4 py-3">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full border border-cyan-400/50 bg-cyan-500/15 text-xs font-black tracking-tighter text-cyan-300">
-            DG
-          </div>
-          <div>
-            <p className="text-[11px] font-extrabold uppercase tracking-widest text-cyan-300">
-              Not for Fame • CloutBucks Ticket
-            </p>
-            <p className="text-xs font-semibold text-slate-300">
-              {href ? (
-                <Link href={href} className="underline-offset-2 hover:underline">
-                  {title}
-                </Link>
-              ) : (
-                title
-              )}
-              {ticket.match_type ? ` • ${ticket.match_type}` : ""}
-            </p>
-          </div>
-        </div>
+  async function shareTicket() {
+    const url = href ? new URL(href, window.location.origin).toString() : window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title, text: `${title} on Dream Galaxy`, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setShareNote("Ticket link copied");
+    } catch {
+      setShareNote("Could not share this ticket");
+    }
+    window.setTimeout(() => setShareNote(""), 2500);
+  }
 
-        <div className="flex items-center gap-2">
-          {ticket.is_promoted && (
-            <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-300">
-              Promoted
+  function CompetitorRow({
+    tag, avatar, tier, sr, odds, won, score, record,
+  }: {
+    tag: string; avatar?: string | null; tier?: string | null; sr: number; odds: SideOdds | null; won: boolean; score?: number | null; record?: string | null;
+  }) {
+    return (
+      <div className={`flex items-center gap-3 px-3.5 py-3 ${won ? "bg-[#19f08a]/10" : ""}`}>
+        <TicketAvatar avatar={avatar} tag={tag} />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-lg font-extrabold leading-tight text-white">{tag}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${tierTone(tier)}`}>
+              {tierLabel(tier)} • {Number(sr).toLocaleString("en-US")} SR
             </span>
-          )}
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold uppercase tracking-wider ${
-              viewerResult === "WON" || (isSettled && !viewerResult)
-                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/40"
-                : viewerResult === "LOST"
-                ? "bg-rose-500/20 text-rose-300 border border-rose-400/40"
-                : ticket.status === "locked_in_escrow"
-                ? "bg-cyan-500/20 text-cyan-300 border border-cyan-400/40"
-                : "bg-white/10 text-slate-300 border border-white/15"
-            }`}
-          >
-            {viewerResult ? `${viewerResult} • SETTLED` : displayStatus}
+            {record ? <span className="text-[11px] text-slate-400">{record}</span> : null}
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1.5">
+          <OddsBadge odds={odds} />
+          <span className="rounded-md border border-white/10 bg-black/40 px-2.5 py-1 text-base font-black text-white">
+            {stake.toLocaleString("en-US")} <span className={won ? "text-[#19f08a]" : "text-[#19f08a]"}>CB</span>
           </span>
-        </div>
-      </div>
-
-      {hasOpponent && favorite && underdog ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-black/30 px-4 py-2 text-[10px] font-extrabold uppercase tracking-wider">
-          <span className="text-emerald-300">Favorite: {favorite}</span>
-          <span className="text-slate-400">{srGap > 0 ? `${srGap} SR gap` : "Even matchup"}</span>
-          <span className="text-amber-300">Underdog: {underdog}</span>
-        </div>
-      ) : null}
-
-      <div className="space-y-2.5 p-4">
-        <div
-          className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
-            p1Won ? "border-emerald-400/60 bg-emerald-500/10" : "border-white/10 bg-white/[0.03]"
-          }`}
-        >
-          <TicketAvatar avatar={ticket.player1_avatar} tag={p1Tag} />
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="truncate text-base font-extrabold text-white">{p1Tag}</span>
-              <span className="rounded bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-cyan-300">
-                {tierLabel(ticket.player1_tier)} · {p1Sr} SR
-              </span>
-              <OddsTagPill tag={ticket.player1_odds_tag} />
-            </div>
-            <p className="mt-1 text-xs text-slate-400">
-              {ticket.player1_hometown?.trim() ? `${ticket.player1_hometown.trim()} • ` : ""}Record:{" "}
-              <span className="font-semibold text-slate-200">{ticket.player1_record?.trim() || "0-0"}</span>
-            </p>
-          </div>
-
-          <div className="text-right">
-            {isSettled ? (
-              <div>
-                <p className="text-2xl font-black text-white">{ticket.player1_score ?? (p1Won ? "W" : "L")}</p>
-                <span className={`text-[10px] font-extrabold uppercase ${p1Won ? "text-emerald-400" : "text-slate-500"}`}>
-                  {p1Won ? "WINNER" : "FINAL"}
-                </span>
-              </div>
-            ) : (
-              <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
-                {hasOpponent ? "Locked In" : "Host"}
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center justify-center gap-3 text-[11px] font-bold uppercase tracking-widest text-slate-500">
-          <span className="h-px flex-1 bg-white/10" />
-          <span>VS • {dateLabel(ticket.scheduled_date)}</span>
-          <span className="h-px flex-1 bg-white/10" />
-        </div>
-
-        {hasOpponent && p2Tag ? (
-          <div
-            className={`flex items-center justify-between gap-3 rounded-xl border p-3 ${
-              p2Won ? "border-emerald-400/60 bg-emerald-500/10" : "border-white/10 bg-white/[0.03]"
-            }`}
-          >
-            <TicketAvatar avatar={ticket.player2_avatar} tag={p2Tag} />
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="truncate text-base font-extrabold text-white">{p2Tag}</span>
-                <span className="rounded bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-cyan-300">
-                  {tierLabel(ticket.player2_tier)} · {Number(ticket.player2_sr ?? 0)} SR
-                </span>
-                <OddsTagPill tag={ticket.player2_odds_tag} />
-              </div>
-              <p className="mt-1 text-xs text-slate-400">
-                {ticket.player2_hometown?.trim() ? `${ticket.player2_hometown.trim()} • ` : ""}Record:{" "}
-                <span className="font-semibold text-slate-200">{ticket.player2_record?.trim() || "0-0"}</span>
-              </p>
-            </div>
-
-            <div className="text-right">
-              {isSettled ? (
-                <div>
-                  <p className="text-2xl font-black text-white">{ticket.player2_score ?? (p2Won ? "W" : "L")}</p>
-                  <span className={`text-[10px] font-extrabold uppercase ${p2Won ? "text-emerald-400" : "text-slate-500"}`}>
-                    {p2Won ? "WINNER" : "FINAL"}
-                  </span>
-                </div>
-              ) : (
-                <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">Locked In</span>
-              )}
-            </div>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-cyan-400/35 bg-cyan-500/5 p-3">
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-cyan-200">Open challenger slot — waiting for an opponent</p>
-              <p className="text-xs text-slate-400">
-                Step up against {p1Tag} for {wagerNum.toLocaleString()} CB.
-              </p>
-            </div>
-            {onJoinMatch && viewerUserId && viewerUserId !== ticket.player1_id && ticket.match_id && (
-              <button
-                type="button"
-                disabled={joinPending}
-                onClick={() => onJoinMatch(ticket.match_id!)}
-                className="rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-extrabold uppercase text-slate-950 transition hover:bg-emerald-400 disabled:opacity-60"
-              >
-                {joinPending ? "Joining…" : "Accept & Join"}
-              </button>
-            )}
-            {!onJoinMatch && href && viewerUserId !== ticket.player1_id && (
-              <Link
-                href={href}
-                className="rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-extrabold uppercase text-slate-950 transition hover:bg-emerald-400"
-              >
-                Accept & Join
-              </Link>
-            )}
-          </div>
-        )}
-      </div>
-
-      <div className="border-t border-dashed border-white/20 bg-[#0c111e] px-4 py-3">
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-lg border border-white/10 bg-black/40 p-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Stake (CloutBucks only)</p>
-            <p className="mt-0.5 text-base font-black text-amber-300">{wagerNum.toLocaleString()} CB</p>
-          </div>
-          <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 p-2.5">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-300">
-              {isSettled ? "Total Payout Settled" : "Total Escrow Pot"}
-            </p>
-            <p className="mt-0.5 text-base font-black text-emerald-400">{totalPot.toLocaleString()} CB</p>
-          </div>
-        </div>
-        <div className="mt-3 flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-widest text-slate-500">
-          <span>Ticket {ticket.ticket_code}</span>
-          {href ? (
-            <Link href={href} className="font-sans font-bold text-cyan-300 normal-case tracking-normal underline-offset-2 hover:underline">
-              View match ticket →
-            </Link>
+          {isSettled ? (
+            <span className={`text-[10px] font-extrabold uppercase tracking-wider ${won ? "text-[#19f08a]" : "text-slate-500"}`}>
+              {won ? "Winner" : "Final"}
+              {score !== null && score !== undefined ? ` • ${score}` : ""}
+            </span>
           ) : null}
         </div>
       </div>
-    </div>
+    );
+  }
+
+  const joinable = !hasOpponent && !isClosed && !viewerIsHost && Boolean(viewerUserId) && Boolean(onJoinMatch) && Boolean(ticket.match_id);
+
+  return (
+    <article
+      aria-label={`Match ticket ${code}: ${title}`}
+      className="relative mx-auto w-full max-w-md overflow-hidden rounded-3xl border border-[#8a6bff]/40 bg-[#0b0f1d] text-white shadow-[0_0_60px_-12px_rgba(138,107,255,0.55)]"
+    >
+      <header className="relative px-5 pb-5 pt-7 text-center">
+        <div className="mx-auto flex size-14 items-center justify-center rounded-2xl border border-[#8a6bff]/60 bg-gradient-to-br from-[#2a1f5c] to-[#10234a] text-lg font-black tracking-tighter text-cyan-200 shadow-[0_0_24px_rgba(138,107,255,0.5)]">
+          DG
+        </div>
+        <h2 className="mt-4 text-balance text-2xl font-black uppercase leading-tight tracking-tight sm:text-[1.7rem]">{title}</h2>
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+          <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider ${STATUS_STYLE[statusLabel] ?? STATUS_STYLE.OPEN}`}>
+            {statusLabel === "LIVE" ? <span className="size-1.5 animate-pulse rounded-full bg-[#19f08a]" aria-hidden="true" /> : null}
+            {statusLabel} • NOT FOR FAME
+          </span>
+          {region.pill ? (
+            <span className="rounded-full border border-white/20 bg-white/5 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-slate-200">
+              {region.pill}
+            </span>
+          ) : null}
+          {ticket.is_promoted ? (
+            <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+              Promoted
+            </span>
+          ) : null}
+        </div>
+        {lockedInStone ? (
+          <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-amber-300/50 bg-amber-400/10 px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider text-amber-200">
+            {isSettled ? <CheckCheck className="size-3.5" aria-hidden="true" /> : <Lock className="size-3.5" aria-hidden="true" />}
+            {isSettled ? "Ticket completed" : "Ticket locked in stone"}
+          </p>
+        ) : null}
+      </header>
+
+      <div className="relative" role="separator" aria-hidden="true">
+        <span className="absolute -left-3 top-1/2 size-6 -translate-y-1/2 rounded-full bg-[#05070f]" />
+        <span className="absolute -right-3 top-1/2 size-6 -translate-y-1/2 rounded-full bg-[#05070f]" />
+        <div className="mx-6 border-t-2 border-dashed border-white/20" />
+      </div>
+
+      <div className="space-y-4 px-5 pb-5 pt-4">
+        <p className="mx-auto w-fit rounded-full border border-white/15 bg-white/5 px-3.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-widest text-slate-300">
+          Ticket No: {code}
+        </p>
+
+        <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03]">
+          <CompetitorRow
+            tag={p1Tag}
+            avatar={ticket.player1_avatar}
+            tier={ticket.player1_tier}
+            sr={Number(ticket.player1_sr ?? 500)}
+            odds={odds1}
+            won={isSettled && ticket.winner_id === ticket.player1_id}
+            score={ticket.player1_score}
+            record={ticket.player1_record}
+          />
+          <div className="relative flex items-center justify-center py-0.5">
+            <span className="absolute inset-x-0 top-1/2 h-px bg-white/10" aria-hidden="true" />
+            <span className="relative rounded-md border border-cyan-300/40 bg-[#0b0f1d] px-2.5 py-0.5 text-xs font-black tracking-widest text-cyan-200">VS</span>
+          </div>
+          {hasOpponent && p2Tag ? (
+            <CompetitorRow
+              tag={p2Tag}
+              avatar={ticket.player2_avatar}
+              tier={ticket.player2_tier}
+              sr={Number(ticket.player2_sr ?? 500)}
+              odds={odds2}
+              won={isSettled && Boolean(ticket.winner_id) && ticket.winner_id === ticket.player2_id}
+              score={ticket.player2_score}
+              record={ticket.player2_record}
+            />
+          ) : (
+            <div className="flex items-center gap-3 px-3.5 py-4">
+              <span aria-hidden="true" className="flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-dashed border-cyan-300/40 text-xl font-black text-cyan-300/70">?</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-bold text-cyan-200">Open challenger slot</p>
+                <p className="text-xs text-slate-400">Matching {stake.toLocaleString("en-US")} CB locks this ticket in stone.</p>
+              </div>
+              <span className="rounded-md border border-white/10 bg-black/40 px-2.5 py-1 text-base font-black text-white">
+                {stake.toLocaleString("en-US")} <span className="text-[#19f08a]">CB</span>
+              </span>
+            </div>
+          )}
+        </div>
+
+        <dl className="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] text-xs">
+          {[
+            ["Match format", ticket.match_type?.trim() || "Open duel"],
+            ["Stakes", `${stake.toLocaleString("en-US")} CloutBucks (CB)`],
+            ["Reward", `+${SR_WIN_AWARD} SR & BRAGGING RIGHTS (#BR)`],
+            ["Platform & region", platformLine],
+          ].map(([label, value]) => (
+            <div key={label} className="grid grid-cols-[8.5rem_1fr] gap-3 px-3.5 py-2.5">
+              <dt className="font-semibold uppercase tracking-wide text-slate-400">{label}</dt>
+              <dd className="text-right font-bold uppercase tracking-wide text-slate-100">{value}</dd>
+            </div>
+          ))}
+          <div className="space-y-1.5 px-3.5 py-3">
+            <Barcode seed={code} />
+            <p className="text-center font-mono text-[10px] uppercase tracking-widest text-slate-500">
+              DG Match ID #{code.replace(/^DG-/, "")}
+            </p>
+          </div>
+        </dl>
+
+        {!isClosed && stake > 0 ? (
+          <p className="text-center text-[11px] leading-relaxed text-slate-400">
+            Stakes are held in escrow the moment they are placed. Loser takes +{SR_LOSS_AWARD} SR, winner takes the pot and +{SR_WIN_AWARD} SR.
+          </p>
+        ) : null}
+
+        <div className="space-y-2.5">
+          {joinable ? (
+            <button
+              type="button"
+              disabled={joinPending}
+              onClick={() => onJoinMatch?.(ticket.match_id!)}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#19f08a] px-4 py-3.5 text-sm font-black uppercase tracking-wide text-[#04120b] shadow-[0_0_28px_rgba(25,240,138,0.4)] transition hover:bg-[#3dffa1] disabled:opacity-60"
+            >
+              <Video className="size-4" aria-hidden="true" />
+              {joinPending ? "Joining..." : `Join arena • ${stake.toLocaleString("en-US")} CB`}
+            </button>
+          ) : href ? (
+            <Link
+              href={href}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#19f08a] px-4 py-3.5 text-sm font-black uppercase tracking-wide text-[#04120b] shadow-[0_0_28px_rgba(25,240,138,0.4)] transition hover:bg-[#3dffa1]"
+            >
+              <Video className="size-4" aria-hidden="true" />
+              {isClosed ? "View result" : hasOpponent ? "Watch live / Join arena" : "Open ticket"}
+            </Link>
+          ) : null}
+          <button
+            type="button"
+            onClick={shareTicket}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-sm font-bold uppercase tracking-wide text-slate-100 transition hover:bg-white/10"
+          >
+            <Share2 className="size-4" aria-hidden="true" />
+            Share ticket
+          </button>
+          <p role="status" aria-live="polite" className="min-h-4 text-center text-[11px] text-cyan-200">
+            {shareNote || (viewerResult ? `You ${viewerResult === "WON" ? "won" : "lost"} this ticket.` : "")}
+          </p>
+        </div>
+      </div>
+    </article>
   );
 }
+
+export { formatAmerican };
