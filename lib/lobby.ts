@@ -11,13 +11,22 @@ import { srPointsFor } from '@/lib/progression'
 import { recordLobbyResultHistory } from '@/lib/stats'
 import { listStaff } from '@/lib/roles'
 import { HttpError, isAdmin, type SessionUser } from '@/lib/session'
+import { FintechError } from '@/lib/fintech/errors'
 import {
+  InsufficientStakeError,
+  TicketLockedError,
+  assertCanCoverStake,
+  cancelOpenMatchTicket,
   clearMatchTicketOpponent,
+  confirmMatchTicketOpponent,
   createMatchTicket,
+  isMatchTicketLocked,
   setMatchTicketOpponent,
   settleMatchTicket,
   updateMatchTicketSetup,
 } from '@/lib/social/match-tickets'
+import { SR_WIN_AWARD } from '@/lib/social/odds'
+import { parseWagerCb } from '@/lib/social/wagers'
 import { parseStreamUrl } from '@/lib/stream-embed'
 import {
   ACTIVE_AUTO_STATUSES,
@@ -102,7 +111,42 @@ async function adminRecipientIds(): Promise<string[]> {
   return [...ids]
 }
 
-export type SetupInput = { format?: unknown; game?: unknown; notForFame?: unknown; streamUrl?: unknown }
+export type SetupInput = { format?: unknown; game?: unknown; notForFame?: unknown; streamUrl?: unknown; stakeCb?: unknown }
+
+/** Turns stake and ticket-lock failures into the HTTP errors the routes already understand. */
+function ticketHttpError(error: unknown): unknown {
+  if (error instanceof InsufficientStakeError) return new HttpError(402, error.message)
+  if (error instanceof FintechError) return new HttpError(error.status, error.message)
+  if (error instanceof TicketLockedError) return new HttpError(409, error.message)
+  return error
+}
+
+/** Both sides confirmed and the lobby is live: record the opponent, escrow both stakes and lock the ticket in stone. */
+async function lockTicketIfLive(id: string) {
+  const lobby = await getLobbyMatch(cleanId(id))
+  if (!lobby || lobby.status !== 'live') return
+  const opponent = lobby.members.find((m) => m.state === 'admitted' && m.id !== lobby.hostId)
+  if (!opponent) return
+  try {
+    await confirmMatchTicketOpponent(lobby.id, opponent.id)
+  } catch (error) {
+    console.error('[lobby] ticket lock failed', error)
+    // Stakes could not be escrowed, so the match must not stay live with an unlocked ticket.
+    await matches()
+      .doc(lobby.id)
+      .update({ status: 'matched', startedAt: null })
+      .catch((rollbackError) => console.error('[lobby] live rollback failed', rollbackError))
+    throw ticketHttpError(error)
+  }
+}
+
+async function assertStakeCovered(id: string, userIds: string[]) {
+  try {
+    for (const userId of userIds) await assertCanCoverStake(cleanId(id), userId)
+  } catch (error) {
+    throw ticketHttpError(error)
+  }
+}
 
 function applySetup(input: SetupInput, current: { format: LobbyFormat; game: string; notForFame: boolean; stream: LobbyStream | null }) {
   const next = { ...current }
@@ -121,7 +165,41 @@ export async function createOpenLobby(user: SessionUser, input: SetupInput): Pro
   await assertIdentityVerified(user.id)
   const setup = applySetup(input, { format: '1v1', game: '', notForFame: true, stream: null })
 
+  // Team lobbies have no single pot, so stakes apply to 1v1 and King of the Hill tickets only.
+  const stakeCb = setup.format === 'team' ? 0 : parseStake(input.stakeCb)
+
   const ref = matches().doc()
+  // The host's stake is held in escrow the moment the ticket exists; an unaffordable stake stops the lobby from opening.
+  try {
+    await createMatchTicket({
+      matchId: ref.id,
+      player1Id: user.id,
+      gameTitle: setup.game,
+      matchType: setup.format === 'team' ? 'Team' : setup.format === 'koth' ? 'King of the Hill' : '1v1',
+      wagerCb: stakeCb,
+    })
+  } catch (error) {
+    console.error('[lobby] ticket creation failed', error)
+    if (stakeCb > 0) throw ticketHttpError(error)
+  }
+  try {
+    await openLobbyDoc(user, ref, setup)
+  } catch (error) {
+    await cancelOpenMatchTicket(ref.id).catch((refundError) => console.error('[lobby] stake refund failed', refundError))
+    throw error
+  }
+  return ref.id
+}
+
+function parseStake(value: unknown): number {
+  try {
+    return parseWagerCb(value)
+  } catch (error) {
+    throw ticketHttpError(error)
+  }
+}
+
+async function openLobbyDoc(user: SessionUser, ref: ReturnType<typeof matches>['doc'] extends (...args: never[]) => infer R ? R : never, setup: ReturnType<typeof applySetup>) {
   await db().runTransaction(async (tx) => {
     if (await activeMatchOf(tx, user.id)) throw new HttpError(409, 'Finish or leave your current match first.')
     const now = new Date()
@@ -143,13 +221,6 @@ export async function createOpenLobby(user: SessionUser, input: SetupInput): Pro
     })
     tx.set(stateOf(user.id), { matchId: ref.id, updatedAt: now })
   })
-  await createMatchTicket({
-    matchId: ref.id,
-    player1Id: user.id,
-    gameTitle: setup.game,
-    matchType: setup.format === 'team' ? 'Team' : setup.format === 'koth' ? 'King of the Hill' : '1v1',
-  }).catch((error) => console.error('[lobby] ticket creation failed', error))
-  return ref.id
 }
 
 type Mutation = (match: AutoMatch, tx: Transaction) => { update: Record<string, unknown>; notify?: NewNotification[]; clearFor?: string[]; setFor?: string[] } | void
@@ -187,6 +258,8 @@ function membersToDoc(members: LobbyMember[]) {
 const lobbyLink = (id: string) => `/lobby/${id}`
 
 export async function updateSetup(user: SessionUser, id: string, input: SetupInput) {
+  if (await isMatchTicketLocked(cleanId(id))) throw new HttpError(409, new TicketLockedError().message)
+  if (input.stakeCb !== undefined) throw new HttpError(409, 'The stake is fixed when the ticket is created and cannot be changed.')
   const match = await mutate(id, (match) => {
     if (match.hostId !== user.id) throw new HttpError(403, 'Only the host can change the match setup.')
     if (match.status !== 'matched') throw new HttpError(409, 'The match has already started.')
@@ -232,6 +305,7 @@ export async function updateSetup(user: SessionUser, id: string, input: SetupInp
 export async function acceptChallenge(user: SessionUser, id: string) {
   await assertNotLocked(user.id)
   await assertIdentityVerified(user.id)
+  await assertStakeCovered(id, [user.id])
   const match = await mutate(
     id,
     (match) => {
@@ -242,7 +316,7 @@ export async function acceptChallenge(user: SessionUser, id: string) {
       if (!existing && !match.open) throw new HttpError(403, 'This lobby is invite-only. Pick a side to ask the host.')
       const taken = (side: 'A' | 'B') => match.members.filter((m) => m.state === 'admitted' && m.side === side).length
       const side: 'A' | 'B' = taken('B') === 0 ? 'B' : taken('A') === 0 ? 'A' : 'B'
-      if (taken(side) >= TEAM_SIDE_LIMIT) throw new HttpError(409, 'This lobby is full.')
+      if (taken(side) >= sideLimit(match.format)) throw new HttpError(409, 'This lobby is full.')
       const members: LobbyMember[] = existing
         ? match.members.map((m) => (m.id === user.id ? { ...m, side } : m))
         : [...match.members, { id: user.id, name: user.name, side, state: 'admitted' as const }]
@@ -286,6 +360,7 @@ export async function acceptChallenge(user: SessionUser, id: string) {
     },
   )
   await setMatchTicketOpponent(id, user.id).catch((error) => console.error('[lobby] ticket opponent update failed', error))
+  await lockTicketIfLive(id)
   return match
 }
 
@@ -359,7 +434,12 @@ type AdmitTarget = string | 'all'
 
 /** Host admits one pending player or everyone. The match starts instantly once nobody is left waiting. */
 export async function admitPlayers(user: SessionUser, id: string, target: AdmitTarget) {
-  return mutate(id, (match, tx) => {
+  const before = await getLobbyMatch(cleanId(id))
+  if (before) {
+    const joining = before.members.filter((m) => m.state === 'pending' && m.id !== before.hostId && (target === 'all' || m.id === target))
+    await assertStakeCovered(id, joining.map((m) => m.id))
+  }
+  const result = await mutate(id, (match, tx) => {
     if (match.hostId !== user.id) throw new HttpError(403, 'Only the host can admit players.')
     if (match.status !== 'matched') throw new HttpError(409, 'The match has already started.')
     const limit = sideLimit(match.format)
@@ -406,6 +486,8 @@ export async function admitPlayers(user: SessionUser, id: string, target: AdmitT
     void tx
     return { update, notify, setFor }
   })
+  await lockTicketIfLive(id)
+  return result
 }
 
 export async function rejectPlayer(user: SessionUser, id: string, targetId: string) {
@@ -428,7 +510,11 @@ export async function rejectPlayer(user: SessionUser, id: string, targetId: stri
 
 /** Host can launch as soon as both sides have an admitted player, ignoring anyone still waiting. */
 export async function startLobby(user: SessionUser, id: string) {
-  return mutate(id, (match) => {
+  const before = await getLobbyMatch(cleanId(id))
+  if (before) {
+    await assertStakeCovered(id, before.members.filter((m) => m.state === 'admitted' && m.id !== before.hostId).map((m) => m.id))
+  }
+  const result = await mutate(id, (match) => {
     if (match.hostId !== user.id) throw new HttpError(403, 'Only the host can start the match.')
     if (match.status !== 'matched') throw new HttpError(409, 'The match has already started.')
     if (!match.game) throw new HttpError(400, 'Pick the game before starting.')
@@ -449,6 +535,8 @@ export async function startLobby(user: SessionUser, id: string) {
       })),
     }
   })
+  await lockTicketIfLive(id)
+  return result
 }
 
 /** Non-hosts leave; when the host leaves a lobby that has not started, the lobby is cancelled for everyone. */
@@ -479,6 +567,9 @@ export async function leaveLobby(user: SessionUser, id: string) {
   })
   if (match.hostId !== user.id) {
     await clearMatchTicketOpponent(id, user.id).catch((error) => console.error('[lobby] ticket opponent clear failed', error))
+  } else {
+    // The lobby closed before both sides were confirmed, so the ticket was never locked: return the host's stake.
+    await cancelOpenMatchTicket(cleanId(id)).catch((error) => console.error('[lobby] stake refund failed', error))
   }
   return match
 }
@@ -538,19 +629,7 @@ export async function submitResult(user: SessionUser, id: string, input: ResultI
     }
   })
 
-  // `match` is the pre-update snapshot, so use the submission flag rather than its resultStatus.
-  if (recorded) {
-    await recordLobbyResultHistory({
-      matchId: match.id,
-      gameTitle: match.game,
-      winnerSide,
-      scoreA,
-      scoreB,
-      members: match.members,
-      brDelta: BR_PARTICIPATION,
-    }).catch((error) => console.error('[lobby] history record failed', error))
-  }
-
+  // Match history is written once, when an admin verifies the result (see reviewResult).
   const admins = await adminRecipientIds()
   await createNotifications(
     admins.map((userId) => ({
@@ -606,6 +685,8 @@ export async function reviewResult(admin: SessionUser, id: string, decision: unk
   if (decision !== 'verify' && decision !== 'reject') throw new HttpError(400, 'Choose verify or reject.')
   const note = cleanText(reviewNote, 500)
   const ref = matches().doc(cleanId(id))
+  // A ticket locked in stone awards its own SR (+100 win / +25 loss) when it settles, so the lobby must not also credit SR.
+  const ticketAwardsSr = await isMatchTicketLocked(cleanId(id))
 
   const outcome = await db().runTransaction(async (tx) => {
     const snap = await tx.get(ref)
@@ -631,18 +712,31 @@ export async function reviewResult(admin: SessionUser, id: string, decision: unk
     if (!winner) throw new HttpError(400, 'Pick the winning side to verify.')
     const sr = srPointsFor('match')
     for (const p of players) {
-      if (p.side === winner) creditPointsInTx(tx, p.id, { key: `auto:${match.id}:sr`, type: 'sr', points: sr, label: `Match win · ${match.game || 'Lobby match'}` })
+      if (p.side === winner && !ticketAwardsSr) creditPointsInTx(tx, p.id, { key: `auto:${match.id}:sr`, type: 'sr', points: sr, label: `Match win · ${match.game || 'Lobby match'}` })
       creditPointsInTx(tx, p.id, { key: `auto:${match.id}:br`, type: 'br', points: BR_PARTICIPATION, label: `Bragging rights · ${match.game || 'Lobby match'}` })
       notify.push({
         userId: p.id,
         type: 'rating',
         title: p.side === winner ? 'Win verified' : 'Result verified',
-        message: p.side === winner ? `+${sr} SR and +${BR_PARTICIPATION} BR awarded.` : `+${BR_PARTICIPATION} BR awarded for playing.`,
+        message: ticketAwardsSr
+          ? p.side === winner
+            ? `Ticket settled: +${SR_WIN_AWARD} SR, your CB payout and +${BR_PARTICIPATION} BR awarded.`
+            : `Ticket settled: +25 SR and +${BR_PARTICIPATION} BR awarded for playing.`
+          : p.side === winner
+            ? `+${sr} SR and +${BR_PARTICIPATION} BR awarded.`
+            : `+${BR_PARTICIPATION} BR awarded for playing.`,
         link: null,
       })
     }
     tx.update(ref, { resultStatus: 'verified', winnerSide: winner, reviewedBy: admin.id, reviewedAt: new Date(), reviewNote: note })
-    return { match, notify, winner }
+    const stored = snap.data() ?? {}
+    return {
+      match,
+      notify,
+      winner,
+      scoreA: typeof stored.scoreA === 'number' ? stored.scoreA : null,
+      scoreB: typeof stored.scoreB === 'number' ? stored.scoreB : null,
+    }
   })
 
   await createNotifications(outcome.notify)
@@ -655,10 +749,10 @@ export async function reviewResult(admin: SessionUser, id: string, decision: unk
       matchId: outcome.match.id,
       gameTitle: outcome.match.game,
       winnerSide: outcome.winner,
-      scoreA: null,
-      scoreB: null,
+      scoreA: ('scoreA' in outcome ? outcome.scoreA : null) ?? null,
+      scoreB: ('scoreB' in outcome ? outcome.scoreB : null) ?? null,
       members: outcome.match.members,
-      srDelta: srPointsFor('match'),
+      srDelta: ticketAwardsSr ? SR_WIN_AWARD : srPointsFor('match'),
       brDelta: BR_PARTICIPATION,
     }).catch((error) => console.error('[lobby] history verify record failed', error))
   }

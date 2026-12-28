@@ -1,6 +1,15 @@
 import 'server-only'
 import { pool } from '@/lib/db'
 import type { MatchTicketData } from '@/components/matches/DGMatchTicket'
+import {
+  escrowStake,
+  isLockedInStone,
+  lockInStone,
+  pgQ,
+  refundTicketCore,
+  settleTicketCore,
+  type Q,
+} from '@/lib/social/ticket-escrow'
 
 export type NewMatchTicket = {
   matchId: string
@@ -15,29 +24,87 @@ export type NewMatchTicket = {
   promoShareSlug?: string | null
 }
 
-/** Creates the ticket for a match. Pairing and scheduling both call this; a repeat is a no-op. */
-export async function createMatchTicket(ticket: NewMatchTicket): Promise<void> {
-  await pool.query(
-    `INSERT INTO match_tickets
-       (match_id, game_title, match_type, platform, player1_id, player2_id, wager_cloutbucks, scheduled_for, is_promoted, promo_share_slug)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-     ON CONFLICT (match_id) DO NOTHING`,
-    [
-      ticket.matchId,
-      ticket.gameTitle?.trim() || 'Open challenge',
-      ticket.matchType ?? '',
-      ticket.platform ?? '',
-      ticket.player1Id,
-      ticket.player2Id ?? null,
-      Math.max(0, Math.floor(ticket.wagerCb ?? 0)),
-      ticket.scheduledFor ?? null,
-      ticket.isPromoted ?? false,
-      ticket.promoShareSlug ?? null,
-    ],
-  )
+export class TicketLockedError extends Error {
+  constructor() {
+    super('This ticket is locked in stone. It cannot be edited, re-staked or cancelled until the match result is recorded.')
+    this.name = 'TicketLockedError'
+  }
 }
 
-/** Keeps the ticket in sync when the host saves the game and format in the lobby. */
+export class InsufficientStakeError extends Error {
+  constructor(readonly stakeCb: number) {
+    super(`You need at least ${stakeCb.toLocaleString('en-US')} CB to cover this ticket's stake.`)
+    this.name = 'InsufficientStakeError'
+  }
+}
+
+/** Runs `work` in one database transaction so stake holds, pairing and the lock commit or roll back together. */
+async function inTransaction<T>(work: (q: Q) => Promise<T>): Promise<T> {
+  const client = await pool.connect()
+  try {
+    await client.query('BEGIN')
+    const result = await work(pgQ(client))
+    await client.query('COMMIT')
+    return result
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => undefined)
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
+/**
+ * Creates the ticket for a match and immediately holds the host's stake in escrow. When both competitors are
+ * already known (a scheduled duel), both stakes are held and the ticket is locked in stone straight away.
+ * A repeat call is a no-op.
+ */
+export async function createMatchTicket(ticket: NewMatchTicket): Promise<void> {
+  const wager = Math.max(0, Math.floor(ticket.wagerCb ?? 0))
+  await inTransaction(async (q) => {
+    const inserted = await q(
+      `INSERT INTO match_tickets
+         (match_id, game_title, match_type, platform, player1_id, player2_id, wager_cloutbucks, scheduled_for, is_promoted, promo_share_slug)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       ON CONFLICT (match_id) DO NOTHING RETURNING id`,
+      [
+        ticket.matchId,
+        ticket.gameTitle?.trim() || 'Open challenge',
+        ticket.matchType ?? '',
+        ticket.platform ?? '',
+        ticket.player1Id,
+        ticket.player2Id ?? null,
+        wager,
+        ticket.scheduledFor ?? null,
+        ticket.isPromoted ?? false,
+        ticket.promoShareSlug ?? null,
+      ],
+    )
+    if (!inserted.rows[0]) return
+    const players = [ticket.player1Id, ticket.player2Id].filter((id): id is string => Boolean(id)).sort()
+    for (const id of players) await escrowStake(q, ticket.matchId, id, wager)
+    await lockInStone(q, ticket.matchId)
+  })
+}
+
+/** Throws unless the wallet can cover this ticket's stake. Read-only pre-check run before a lobby state change. */
+export async function assertCanCoverStake(matchId: string, userId: string): Promise<void> {
+  const { rows } = await pool.query(
+    `SELECT t.wager_cloutbucks::int AS stake, COALESCE(w.cloutbucks_balance, 0)::float8 AS balance
+       FROM match_tickets t LEFT JOIN wallets w ON w.user_id = $2
+      WHERE t.match_id = $1 LIMIT 1`,
+    [matchId, userId],
+  )
+  const row = rows[0] as { stake: number; balance: number } | undefined
+  if (row && row.stake > 0 && row.balance < row.stake) throw new InsufficientStakeError(row.stake)
+}
+
+export async function isMatchTicketLocked(matchId: string): Promise<boolean> {
+  const { rows } = await pool.query(`SELECT 1 FROM match_tickets WHERE match_id = $1 AND locked_in_stone_at IS NOT NULL LIMIT 1`, [matchId])
+  return rows.length > 0
+}
+
+/** Keeps the ticket in sync when the host saves the game and format. A ticket locked in stone rejects every edit. */
 export async function updateMatchTicketSetup(
   matchId: string,
   setup: { gameTitle?: string; matchType?: string },
@@ -53,38 +120,74 @@ export async function updateMatchTicketSetup(
     sets.push(`match_type = $${values.length}`)
   }
   if (!sets.length) return
-  await pool.query(`UPDATE match_tickets SET ${sets.join(', ')} WHERE match_id = $1`, values)
+  const res = await pool.query(
+    `UPDATE match_tickets SET ${sets.join(', ')} WHERE match_id = $1 AND locked_in_stone_at IS NULL`,
+    values,
+  )
+  if (res.rowCount === 0 && (await isMatchTicketLocked(matchId))) throw new TicketLockedError()
 }
 
-/**
- * Records the challenger on an open ticket. Open-lobby visitors are written as soon as they pick a side,
- * then cleared again if the host rejects them or they leave.
- */
+/** Shows a challenger on an open ticket as soon as they pick a side. Not final: nothing is staked or locked yet. */
 export async function setMatchTicketOpponent(matchId: string, player2Id: string): Promise<void> {
   await pool.query(
-    `UPDATE match_tickets SET player2_id = $2 WHERE match_id = $1 AND (player2_id IS NULL OR player2_id <> $2)`,
+    `UPDATE match_tickets SET player2_id = $2
+      WHERE match_id = $1 AND locked_in_stone_at IS NULL AND (player2_id IS NULL OR player2_id <> $2)`,
     [matchId, player2Id],
   )
 }
 
 export async function clearMatchTicketOpponent(matchId: string, player2Id: string): Promise<void> {
-  await pool.query(`UPDATE match_tickets SET player2_id = NULL WHERE match_id = $1 AND player2_id = $2`, [
-    matchId,
-    player2Id,
-  ])
+  await pool.query(
+    `UPDATE match_tickets SET player2_id = NULL WHERE match_id = $1 AND player2_id = $2 AND locked_in_stone_at IS NULL`,
+    [matchId, player2Id],
+  )
 }
 
 /**
- * Marks a no-wager ticket settled so the vault shows the winner. Tickets that escrowed CloutBucks keep
- * their locked state here because their payout runs through the wager settlement path.
+ * Both sides are confirmed: records the opponent, holds both stakes in escrow (the host's is already held) and
+ * locks the ticket in stone. Idempotent, and a no-op once locked.
+ */
+export async function confirmMatchTicketOpponent(matchId: string, player2Id: string): Promise<void> {
+  await inTransaction(async (q) => {
+    const found = await q(
+      `SELECT player1_id, status, wager_cloutbucks::int AS wager, locked_in_stone_at FROM match_tickets WHERE match_id = $1 FOR UPDATE`,
+      [matchId],
+    )
+    const ticket = found.rows[0]
+    if (!ticket || ticket.locked_in_stone_at || ticket.status !== 'locked') return
+    await q(`UPDATE match_tickets SET player2_id = $2 WHERE match_id = $1`, [matchId, player2Id])
+    const wager = Number(ticket.wager ?? 0)
+    for (const id of [String(ticket.player1_id), player2Id].sort()) await escrowStake(q, matchId, id, wager)
+    await lockInStone(q, matchId)
+  })
+}
+
+/** Returns every held stake when a lobby is closed before the ticket was locked in stone. */
+export async function cancelOpenMatchTicket(matchId: string): Promise<void> {
+  await inTransaction(async (q) => {
+    await q(`SELECT 1 FROM match_tickets WHERE match_id = $1 FOR UPDATE`, [matchId])
+    if (await isLockedInStone(q, matchId)) throw new TicketLockedError()
+    await refundTicketCore(q, matchId)
+    await q(`UPDATE match_tickets SET status = 'refunded', settled_at = now() WHERE match_id = $1 AND status = 'locked'`, [matchId])
+  })
+}
+
+/**
+ * Staff-only: returns every held stake after an admin cancels a match, including a ticket locked in stone.
+ * Players can never reach this; it exists so staff cancellations never strand escrowed CB. Safe to repeat.
+ */
+export async function refundMatchTicketForStaff(matchId: string): Promise<void> {
+  await inTransaction(async (q) => {
+    await refundTicketCore(q, matchId)
+  })
+}
+
+/**
+ * Completes a locked ticket: pays the escrowed pot to the winner, awards +100 SR to the winner and +25 SR to
+ * the loser, and marks the ticket settled. Safe to call more than once.
  */
 export async function settleMatchTicket(matchId: string, winnerId: string): Promise<void> {
-  await pool.query(
-    `UPDATE match_tickets
-        SET status = 'settled', settled_at = now(), winner_id = $2
-      WHERE match_id = $1 AND status = 'locked' AND wager_cloutbucks = 0`,
-    [matchId, winnerId],
-  )
+  await inTransaction((q) => settleTicketCore(q, matchId, winnerId))
 }
 
 /**
@@ -106,7 +209,7 @@ export async function getMatchTicket(matchId: string): Promise<MatchTicketData |
        t.game_title, t.platform, t.match_type, t.wager_cloutbucks::int AS wager_cb,
        CASE WHEN t.status = 'locked' THEN 'locked_in_escrow' ELSE t.status END AS status,
        COALESCE(t.scheduled_for, t.locked_at::date)::text AS scheduled_date,
-       t.locked_at AS created_at, t.settled_at, t.winner_id, t.is_promoted, t.promo_share_slug,
+       t.locked_at AS created_at, t.settled_at, t.locked_in_stone_at, t.winner_id, t.is_promoted, t.promo_share_slug,
        t.player1_id, COALESCE(NULLIF(p1.username, ''), 'player') AS player1_gamertag,
        COALESCE(NULLIF(p1.hometown, ''), NULLIF(trim(concat_ws(', ', NULLIF(p1.city, ''), NULLIF(p1.state, ''))), '')) AS player1_hometown,
        p1.avatar_url AS player1_avatar, COALESCE(p1.skill_rating, 500) AS player1_sr, COALESCE(p1.backer_rating, 500) AS player1_br,

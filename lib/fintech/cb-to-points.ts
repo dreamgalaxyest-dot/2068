@@ -15,7 +15,7 @@ import { pointsDoc, pointEventDoc, getPointTotals } from '@/lib/points'
 
 /**
  * CloutBucks -> SR+BR. Converts at half the points-to-CB rate: every CB_PER_POINT CB becomes one point.
- * Points are granted SR first, then BR, so the split matches how the player earned them.
+ * All converted points are credited as SR.
  *
  * Two steps, both keyed by the client's request id so a retry never pays twice:
  *   1. debit the wallet and post the ledger entry (one database transaction);
@@ -58,7 +58,9 @@ export async function convertCbToPoints(user: ArenaUser, input: { cb: unknown; r
   const spend = cbForPoints(points)
 
   await ensureProfile(user, database)
-  const ledgerKey = `cb_to_points:${user.id}:${requestId}`
+  // The amount is part of the key, so reusing a request id with a different amount is a new operation
+  // and can never credit points that do not match what was debited.
+  const ledgerKey = `cb_to_points:${user.id}:${requestId}:${spend}`
 
   await database.transaction(async (tx: Tx) => {
     const wallet = await lockWallet(tx, user.id)
@@ -81,7 +83,7 @@ export async function convertCbToPoints(user: ArenaUser, input: { cb: unknown; r
   })
 
   // Credit the points once. The grant is recorded under the request id, so a retry finds it and does not repeat.
-  const grantRef = pointEventDoc(user.id, `cbtopts_${requestId}`)
+  const grantRef = pointEventDoc(user.id, `cbtopts_${requestId}_${spend}`)
   await store().runTransaction(async (ptx) => {
     const existing = await ptx.get(grantRef)
     if (existing.exists) return

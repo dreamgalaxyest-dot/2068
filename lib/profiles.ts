@@ -110,8 +110,24 @@ export function validateProfileInput(raw: Partial<Record<keyof ProfileInput, str
     state: clean(raw.state, 60),
     twitch: cleanChannel(raw.twitch, { label: 'Twitch', handle: TWITCH_HANDLE, hosts: TWITCH_HOSTS, max: 100 }),
     youtube: cleanChannel(raw.youtube, { label: 'YouTube', handle: YOUTUBE_HANDLE, hosts: YOUTUBE_HOSTS, max: 200 }),
-    avatar: clean(raw.avatar, 500),
+    avatar: cleanAvatar(raw.avatar),
   }
+}
+
+/** An avatar is a preset id, a site-relative path, or an https URL. Other schemes are rejected. */
+function cleanAvatar(value: string | undefined): string {
+  const avatar = (value ?? '').trim()
+  if (!avatar) return ''
+  if (avatar.length > 500) throw new HttpError(400, 'That avatar link is too long.')
+  if (/^[A-Za-z0-9_-]{1,40}$/.test(avatar)) return avatar
+  if (avatar.startsWith('/') && !avatar.startsWith('//') && !avatar.includes('\\')) return avatar
+  try {
+    const url = new URL(avatar)
+    if (url.protocol === 'https:' && !url.username && !url.password) return url.toString()
+  } catch {
+    // fall through to the error below
+  }
+  throw new HttpError(400, 'Avatar must be a preset, an uploaded image, or an https link.')
 }
 
 export async function getOrCreateProfile(user: SessionUser): Promise<Profile> {

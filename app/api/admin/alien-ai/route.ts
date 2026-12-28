@@ -1,3 +1,4 @@
+import { ALIEN_AI_MODEL, runChat } from '@/lib/alien-ai/agent'
 import { FintechError } from '@/lib/fintech/errors'
 import { respond, readJson } from '@/lib/fintech/http'
 import { requireStaffRole } from '@/lib/roles'
@@ -21,7 +22,6 @@ type IncomingMessage = { role: 'user' | 'assistant'; content: string }
 const MAX_MESSAGES = 30
 const MAX_CHARS = 4000
 const MAX_FRAME_CHARS = 1_000_000 // ~750 KB JPEG data URL
-const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite'
 
 function parseMessages(value: unknown): IncomingMessage[] {
   if (!Array.isArray(value) || value.length === 0) throw new FintechError(400, 'Send at least one message.', 'invalid_input')
@@ -55,9 +55,6 @@ export async function POST(request: Request) {
     if (!user) throw new FintechError(401, 'Sign in required.', 'unauthenticated')
     await requireStaffRole(user, 'super')
 
-    const apiKey = process.env.GEMINI_API_KEY?.trim()
-    if (!apiKey) throw new FintechError(503, 'Gemini is not configured: set GEMINI_API_KEY on the server.', 'not_configured')
-
     const body = await readJson(request)
     const mode: Mode = MODES.includes(body.mode as Mode) ? (body.mode as Mode) : 'conference'
     const commander = typeof body.commanderName === 'string' && body.commanderName.trim() ? body.commanderName.trim().slice(0, 40) : 'Alien AI'
@@ -73,26 +70,8 @@ export async function POST(request: Request) {
       frame ? 'The founder camera frame is attached: describe only what is visible and relevant.' : '',
     ].filter(Boolean).join('\n')
 
-    const contents = messages.map((m, i) => {
-      const parts: Array<Record<string, unknown>> = [{ text: m.content }]
-      if (frame && i === messages.length - 1 && m.role === 'user') parts.push({ inline_data: { mime_type: frame.mime, data: frame.data } })
-      return { role: m.role === 'assistant' ? 'model' : 'user', parts }
-    })
+    const reply = await runChat({ system, messages, frame })
 
-    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
-      method: 'POST',
-      headers: { 'x-goog-api-key': apiKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ systemInstruction: { parts: [{ text: system }] }, contents }),
-      cache: 'no-store',
-    })
-    const data = (await res.json().catch(() => null)) as
-      | { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>; error?: { message?: string } }
-      | null
-    const reply = data?.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('').trim()
-    if (!res.ok || !reply) {
-      throw new FintechError(502, `Gemini did not return a reply${data?.error?.message ? `: ${data.error.message}` : ''}.`, 'gemini_error')
-    }
-
-    return { reply, engine: `Gemini (${GEMINI_MODEL})`, mode }
+    return { reply, engine: `Gemini via AI Gateway (${ALIEN_AI_MODEL})`, mode }
   })
 }

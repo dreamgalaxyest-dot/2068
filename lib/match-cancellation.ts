@@ -7,6 +7,7 @@ import { pointEventDoc, dailyDoc } from '@/lib/points'
 import { dayKey, formatDollars } from '@/lib/progression'
 import { fromDoc, type ScheduledMatch } from '@/lib/scheduled-matches'
 import { HttpError, type SessionUser } from '@/lib/session'
+import { refundMatchTicketForStaff } from '@/lib/social/match-tickets'
 
 type Reader = {
   get: (query: Query) => Promise<QuerySnapshot>
@@ -263,6 +264,7 @@ export async function cancelMatch(admin: SessionUser, matchId: string, reason: s
   })
 
   const { plan, refundedCents } = outcome
+  await refundMatchTicketForStaff(matchId).catch((error) => console.error('[match-cancellation] ticket escrow refund failed', error))
   const reverted = new Map<string, number>()
   for (const r of plan.reversals) reverted.set(r.userId, (reverted.get(r.userId) ?? 0) + r.points)
 

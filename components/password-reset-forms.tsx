@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
+import { PasswordInput } from '@/components/password-input'
 import { authClient } from '@/lib/auth-client'
 
 const inputClass =
@@ -124,13 +125,13 @@ export function ResetPasswordForm({ token, invalid }: { token?: string; invalid:
         <label htmlFor="reset-password" className="text-sm font-medium">
           New password
         </label>
-        <input id="reset-password" name="password" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
+        <PasswordInput id="reset-password" name="password" required minLength={8} autoComplete="new-password" className={inputClass} />
       </div>
       <div className="flex flex-col gap-2">
         <label htmlFor="reset-confirm" className="text-sm font-medium">
           Confirm password
         </label>
-        <input id="reset-confirm" name="confirm" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
+        <PasswordInput id="reset-confirm" name="confirm" required minLength={8} autoComplete="new-password" className={inputClass} />
       </div>
       {error ? (
         <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">

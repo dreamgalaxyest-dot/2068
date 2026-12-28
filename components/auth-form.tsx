@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { Fingerprint } from 'lucide-react'
 import { LoginThemePlayer } from '@/components/login-theme-player'
 import { Button } from '@/components/ui/button'
+import { PasswordInput } from '@/components/password-input'
 import { authClient } from '@/lib/auth-client'
 import { signInErrorMessage, signUpErrorMessage } from '@/lib/auth-errors'
 
@@ -150,15 +151,14 @@ export function AuthForm({ mode, next }: { mode: Mode; next: string }) {
         <label htmlFor="auth-password" className="text-sm font-medium">
           Password
         </label>
-        <input
+        <PasswordInput
           id="auth-password"
           name="password"
-          type="password"
           required
           minLength={8}
           autoComplete={isSignUp ? 'new-password' : 'current-password'}
-        className={inputClass}
-      />
+          className={inputClass}
+        />
       {!isSignUp ? (
         <Link href="/forgot-password" className="self-end text-sm font-medium text-accent hover:underline">
           Forgot password?
