@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { LiveAvatarSession, SessionEvent } from "@heygen/liveavatar-web-sdk";
+import LiveAvatarEmbed from "./LiveAvatarEmbed";
 import ConferenceWebRTCBridge, { type SpeechRequest } from "@/components/admin/ConferenceWebRTCBridge";
 
 interface ChatMessage {
@@ -419,6 +420,8 @@ export default function AlienAIConferenceRoom() {
           </form>
         )}
       </section>
+
+      <LiveAvatarEmbed name={commanderName} />
 
       <section aria-label="Executive chat" className="rounded-2xl border border-cyan-400/30 bg-[#070c1c] p-4">
         <div role="group" aria-label="Engine" className="flex flex-wrap gap-2">
