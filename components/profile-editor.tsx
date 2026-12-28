@@ -1,8 +1,9 @@
 'use client'
 
-import { useActionState, useRef, useState } from 'react'
+import { useActionState, useEffect, useRef, useState } from 'react'
 import { Check, Loader2, Upload } from 'lucide-react'
 import { saveProfileAction, type ActionState } from '@/app/actions/platform'
+import { broadcastProfileUpdate } from '@/lib/profile-client'
 import { PlayerAvatar, AVATAR_IDS } from '@/components/player-avatar'
 import { UsernameField } from '@/components/username-field'
 import { Button } from '@/components/ui/button'
@@ -47,6 +48,11 @@ export function ProfileEditor({ profile }: { profile: ProfileValues }) {
   const [avatar, setAvatar] = useState(profile.avatar)
   const [uploadError, setUploadError] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
+
+  // Once the server confirms the save, push the new profile to every screen without a reload.
+  useEffect(() => {
+    if (state.ok) void broadcastProfileUpdate()
+  }, [state.ok])
 
   async function onFile(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]

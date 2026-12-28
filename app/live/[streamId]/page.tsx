@@ -17,6 +17,7 @@ type Props = {
 }
 
 async function describeMatch(matchId: string) {
+  if (matchId.startsWith('solo-')) return { title: 'Live broadcast', eyebrow: 'Go Live' }
   const match = await getMatch(matchId).catch(() => null)
   const title =
     match?.playerAName && match.playerBName ? `${match.playerAName} vs ${match.playerBName}` : `Match ${matchId.toUpperCase()}`

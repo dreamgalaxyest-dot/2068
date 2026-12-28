@@ -146,38 +146,38 @@ export function CosmicHeader({
   fanMode?: boolean
 }) {
   const pathname = usePathname()
-  const { total: queueTotal } = useQueue()
+  const { online } = useQueue()
   const secondary = staff ? [...SECONDARY, ADMIN] : SECONDARY
 
   return (
     <header className="cosmic-header sticky top-0 z-30">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-3 md:px-6">
-        <Link href="/" className="group flex shrink-0 items-center gap-3 focus-visible:outline-none">
-          <BrandMark className="logo-pulse size-11" sizes="44px" priority decorative />
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-1.5 px-3 sm:gap-3 sm:px-4 md:px-6">
+        <Link href="/" className="group flex min-w-0 shrink-0 items-center gap-2.5 focus-visible:outline-none sm:gap-3">
+          <BrandMark className="logo-pulse size-9 sm:size-11" sizes="(min-width: 640px) 44px, 36px" priority decorative />
           <span className="chrome-gold hidden font-display text-xl font-bold tracking-wide lg:block">DreamGalaxyEst</span>
           <span className="sr-only lg:hidden">DreamGalaxyEst home</span>
         </Link>
 
-        <div className="flex flex-1 justify-end sm:justify-center">
+        <div className="flex min-w-0 flex-1 justify-end sm:justify-center">
           <CommandSearch />
         </div>
 
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center justify-end gap-1.5 sm:gap-2">
           <Link
             href="/matchmaking"
-            title="Players in queue"
-            className="flex h-9 items-center gap-2 rounded-full border border-success/50 bg-success/10 px-3 text-xs font-semibold text-success shadow-[0_0_14px_-3px] shadow-success/60 transition-colors hover:bg-success/20"
+            title="Players online now"
+            className="flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-success/50 bg-success/10 px-2.5 text-xs font-semibold text-success shadow-[0_0_14px_-3px] shadow-success/60 transition-colors hover:bg-success/20 sm:gap-2 sm:px-3"
           >
-            <span className={cn('size-2 rounded-full bg-success', queueTotal > 0 && 'animate-pulse')} aria-hidden="true" />
-            <span className="tabular-nums">{queueTotal.toLocaleString('en-US')}</span>
-            <span className="hidden xl:inline">Players in Queue</span>
-            <span className="sr-only xl:hidden">players in queue</span>
+            <span className={cn('size-2 rounded-full bg-success', online > 0 && 'animate-pulse')} aria-hidden="true" />
+            <span className="tabular-nums">{online.toLocaleString('en-US')}</span>
+            <span className="hidden xl:inline">Online</span>
+            <span className="sr-only xl:hidden">players online now</span>
           </Link>
 
           {viewer && fanMode ? (
             <Link
               href="/billing"
-              className="flex h-9 items-center gap-1.5 rounded-full border border-primary/50 bg-primary/15 px-3 text-xs font-bold whitespace-nowrap text-primary transition-colors hover:bg-primary/25 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+              className="hidden h-9 items-center gap-1.5 rounded-full border border-primary/50 bg-primary/15 px-3 text-xs font-bold whitespace-nowrap text-primary transition-colors hover:bg-primary/25 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:flex"
             >
               <span>Fan Mode</span>
               <span aria-hidden>•</span>
@@ -189,7 +189,7 @@ export function CosmicHeader({
             <Link
               href="/wallet"
               title="CloutBucks balance"
-              className="flex h-9 items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-3 text-xs font-semibold text-gold tabular-nums transition-colors hover:bg-gold/20"
+              className="hidden h-9 shrink-0 items-center gap-2 rounded-full border border-gold/40 bg-gold/10 px-3 text-xs font-semibold text-gold tabular-nums transition-colors hover:bg-gold/20 sm:flex"
             >
               <Wallet className="size-3.5" aria-hidden="true" />
               {formatCloutBucks(walletCents ?? 0)}
@@ -201,7 +201,7 @@ export function CosmicHeader({
           {viewer ? (
             <SettingsMenu userId={viewer.userId} tag={viewer.tag} avatar={viewer.avatar} />
           ) : (
-            <Link href="/sign-in" className="neon-btn !min-h-10 !px-4 !text-xs">
+            <Link href="/sign-in" className="neon-btn shrink-0 !min-h-9 !px-3 !text-xs sm:!min-h-10 sm:!px-4">
               Sign in
             </Link>
           )}
@@ -232,7 +232,7 @@ export function CosmicHeader({
           </div>
         </div>
 
-        <div className="flex gap-1 overflow-x-auto px-4 py-2 md:hidden">
+        <div className="flex w-full max-w-full gap-1 overflow-x-auto px-3 py-2 [scrollbar-width:none] md:hidden [&::-webkit-scrollbar]:hidden">
           {[...PRIMARY, ...secondary].map(({ href, label, icon: Icon }) => {
             const active = isActive(pathname, href)
             return (
@@ -241,7 +241,7 @@ export function CosmicHeader({
                 href={href}
                 aria-current={active ? 'page' : undefined}
                 className={cn(
-                  'flex shrink-0 items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-xs font-medium text-muted-foreground',
+                  'flex shrink-0 items-center gap-1.5 rounded-full border border-white/10 px-2.5 py-1.5 text-xs font-medium whitespace-nowrap text-muted-foreground',
                   active && 'border-accent/60 bg-accent/10 text-foreground',
                 )}
               >

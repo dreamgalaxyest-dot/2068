@@ -43,7 +43,7 @@ export function BackingAlerts() {
               {data.pending.length} extra backing {data.pending.length === 1 ? 'offer' : 'offers'}
             </span>{' '}
             waiting for you, starting with {firstOffer.backerName} on {firstOffer.matchTitle}.{' '}
-            <Link href={`/crowdfund/${firstOffer.matchId}`} className="font-medium underline underline-offset-2">
+            <Link href={`/matches/${firstOffer.matchId}`} className="font-medium underline underline-offset-2">
               Review terms
             </Link>
           </p>

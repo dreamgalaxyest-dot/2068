@@ -87,7 +87,42 @@ export async function settleMatchTicket(matchId: string, winnerId: string): Prom
   )
 }
 
+/**
+ * Reads one ticket with its real gamertags, records and FAVORITE/UNDERDOG tags. Joins the base tables directly
+ * so a missing or stale match_tickets_view can never hide a ticket.
+ */
 export async function getMatchTicket(matchId: string): Promise<MatchTicketData | null> {
-  const { rows } = await pool.query('SELECT * FROM match_tickets_view WHERE match_id = $1 LIMIT 1', [matchId])
+  const { rows } = await pool.query(
+    `WITH t AS (
+       SELECT mt.*,
+         (SELECT count(*) FROM match_tickets w WHERE w.status = 'settled' AND w.winner_id = mt.player1_id)::int AS p1_wins,
+         (SELECT count(*) FROM match_tickets l WHERE l.status = 'settled' AND l.winner_id IS NOT NULL AND l.winner_id <> mt.player1_id AND (l.player1_id = mt.player1_id OR l.player2_id = mt.player1_id))::int AS p1_losses,
+         (SELECT count(*) FROM match_tickets w WHERE w.status = 'settled' AND w.winner_id = mt.player2_id)::int AS p2_wins,
+         (SELECT count(*) FROM match_tickets l WHERE l.status = 'settled' AND l.winner_id IS NOT NULL AND l.winner_id <> mt.player2_id AND (l.player1_id = mt.player2_id OR l.player2_id = mt.player2_id))::int AS p2_losses
+       FROM match_tickets mt WHERE mt.match_id = $1 LIMIT 1
+     )
+     SELECT
+       t.id::text AS id, t.match_id, 'DG-' || upper(left(t.id::text, 8)) AS ticket_code,
+       t.game_title, t.platform, t.match_type, t.wager_cloutbucks::int AS wager_cb,
+       CASE WHEN t.status = 'locked' THEN 'locked_in_escrow' ELSE t.status END AS status,
+       COALESCE(t.scheduled_for, t.locked_at::date)::text AS scheduled_date,
+       t.locked_at AS created_at, t.settled_at, t.winner_id, t.is_promoted, t.promo_share_slug,
+       t.player1_id, COALESCE(NULLIF(p1.username, ''), 'player') AS player1_gamertag,
+       COALESCE(NULLIF(p1.hometown, ''), NULLIF(trim(concat_ws(', ', NULLIF(p1.city, ''), NULLIF(p1.state, ''))), '')) AS player1_hometown,
+       p1.avatar_url AS player1_avatar, COALESCE(p1.skill_rating, 500) AS player1_sr, COALESCE(p1.backer_rating, 500) AS player1_br,
+       COALESCE(p1.rank_tier, 'Beggar') AS player1_tier, (t.p1_wins::text || '-' || t.p1_losses::text) AS player1_record,
+       NULL::int AS player1_score,
+       t.player2_id, CASE WHEN t.player2_id IS NULL THEN NULL ELSE COALESCE(NULLIF(p2.username, ''), 'player') END AS player2_gamertag,
+       COALESCE(NULLIF(p2.hometown, ''), NULLIF(trim(concat_ws(', ', NULLIF(p2.city, ''), NULLIF(p2.state, ''))), '')) AS player2_hometown,
+       p2.avatar_url AS player2_avatar, p2.skill_rating AS player2_sr, p2.backer_rating AS player2_br, p2.rank_tier AS player2_tier,
+       CASE WHEN t.player2_id IS NULL THEN NULL ELSE (t.p2_wins::text || '-' || t.p2_losses::text) END AS player2_record,
+       NULL::int AS player2_score,
+       CASE WHEN t.player2_id IS NULL THEN 'OPEN' WHEN COALESCE(p1.skill_rating, 500) > COALESCE(p2.skill_rating, 500) THEN 'FAVORITE' WHEN COALESCE(p1.skill_rating, 500) < COALESCE(p2.skill_rating, 500) THEN 'UNDERDOG' ELSE 'TIE' END AS player1_odds_tag,
+       CASE WHEN t.player2_id IS NULL THEN 'OPEN' WHEN COALESCE(p2.skill_rating, 500) > COALESCE(p1.skill_rating, 500) THEN 'FAVORITE' WHEN COALESCE(p2.skill_rating, 500) < COALESCE(p1.skill_rating, 500) THEN 'UNDERDOG' ELSE 'TIE' END AS player2_odds_tag
+     FROM t
+     LEFT JOIN user_profiles p1 ON p1.user_id = t.player1_id
+     LEFT JOIN user_profiles p2 ON p2.user_id = t.player2_id`,
+    [matchId],
+  )
   return (rows[0] as MatchTicketData | undefined) ?? null
 }

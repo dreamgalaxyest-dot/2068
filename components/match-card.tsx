@@ -42,6 +42,7 @@ export function MatchCard({
   mode = 'competitor',
   remainingCents = null,
   linked = true,
+  hrefBase = '/matches',
 }: {
   match: ScheduledMatch
   viewerId: string | null
@@ -51,6 +52,8 @@ export function MatchCard({
   remainingCents?: number | null
   /** Link the title to the match page; off on the match page itself. */
   linked?: boolean
+  /** Route prefix for the title link; /matches keeps scheduled matches on the match ticket page. */
+  hrefBase?: string
 }) {
   const format = MATCH_FORMATS.find((f) => f.id === match.format)?.label ?? match.format
   const isHost = viewerId === match.hostId
@@ -62,7 +65,7 @@ export function MatchCard({
         <div className="min-w-0">
           <h3 className="font-semibold text-balance">
             {linked ? (
-              <Link href={`/crowdfund/${match.id}`} className="underline-offset-2 hover:underline">
+              <Link href={`${hrefBase}/${match.id}`} className="underline-offset-2 hover:underline">
                 {match.title}
               </Link>
             ) : (

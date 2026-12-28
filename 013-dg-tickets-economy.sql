@@ -8,7 +8,10 @@ ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS preferred_language text;
 
 -- Ticket view. SR (skill_rating) decides the odds tag: higher SR is FAVORITE, lower is UNDERDOG, equal is TIE on
 -- both sides. BR (backer_rating) never affects odds. Ranks use the repo's arena tier names.
-CREATE OR REPLACE VIEW match_tickets_view AS
+-- Drop first so re-running after 014/017 (which add columns to this view) does not fail.
+DROP VIEW IF EXISTS match_tickets_view;
+
+CREATE VIEW match_tickets_view AS
 SELECT
   t.id::text                       AS id,
   t.match_id                       AS match_id,

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import {
+  acceptChallenge,
   admitPlayers,
   createOpenLobby,
   joinLobby,
@@ -43,6 +44,12 @@ export async function updateSetupAction(id: string, input: SetupInput): Promise<
   return run(async () => {
     await updateSetup(await requireAccess(), id, input)
   })
+}
+
+export async function acceptChallengeAction(id: string): Promise<LobbyActionState> {
+  return run(async () => {
+    await acceptChallenge(await requireAccess(), id)
+  }, ['/matches'])
 }
 
 export async function joinLobbyAction(id: string, side: 'A' | 'B'): Promise<LobbyActionState> {

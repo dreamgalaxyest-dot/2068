@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { getMatch } from '@/lib/bracket'
 import { canActOnMatch, errorResponse, getSessionUser, HttpError } from '@/lib/session'
 import { concludeAndVerify, MatchStateError } from '@/lib/verification'
+import { recordBracketResultHistory } from '@/lib/stats'
 
 export const maxDuration = 60
 
@@ -37,6 +38,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ mat
     if (!valid(scoreA) || !valid(scoreB)) throw new HttpError(400, 'Scores must be whole numbers between 0 and 99')
 
     const report = await concludeAndVerify(matchId, scoreA, scoreB)
+    if (report.status !== 'disputed') {
+      await recordBracketResultHistory(matchId, {
+        winnerSlot: report.reportedWinner,
+        scoreA,
+        scoreB,
+        ratingA: report.ratingChange.A,
+        ratingB: report.ratingChange.B,
+      })
+    }
     return Response.json({ report })
   } catch (error) {
     if (error instanceof MatchStateError) return Response.json({ error: error.message }, { status: 409 })

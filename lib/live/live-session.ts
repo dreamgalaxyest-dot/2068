@@ -220,43 +220,54 @@ export class LiveSession {
     this.set({ goingLive: true, error: undefined, notice: undefined, facing })
     const q = preset(this.state.quality)
 
-    const sharing = options.source === 'screen'
-    let screen: MediaStream | null = null
-    if (sharing) {
-      screen = await this.openScreen(q)
-      if (!screen) {
+    try {
+      const sharing = options.source === 'screen'
+      let screen: MediaStream | null = null
+      if (sharing) {
+        screen = await this.openScreen(q)
+        if (!screen) {
+          this.set({
+            goingLive: false,
+            notice: supportsScreenShare()
+              ? 'Screen share was cancelled. Pick a screen, window or tab to share and try again.'
+              : 'Screen capture is not available in this browser. Broadcast your camera instead, or go live with Twitch, YouTube or Kick.',
+          })
+          return
+        }
+      }
+
+      const camera = sharing && !options.facecam ? await this.openMicrophone() : await this.openCamera(facing, q)
+
+      if (!camera && !screen) {
         this.set({
           goingLive: false,
-          notice: supportsScreenShare()
-            ? 'Screen share was cancelled. Pick a screen, window or tab to share and try again.'
-            : 'This browser cannot capture its own screen. Use Twitch Stream Games on your phone, console Twitch streaming, or OBS on PC and enter your Twitch channel instead.',
+          notice: 'Allow camera and microphone access to go live, or link Twitch, YouTube or Kick instead.',
         })
         return
       }
-    }
 
-    const camera = sharing && !options.facecam ? await this.openMicrophone() : await this.openCamera(facing, q)
+      camera?.getVideoTracks().forEach((t) => (t.contentHint = 'motion'))
+      camera?.getAudioTracks().forEach((t) => (t.enabled = this.state.micOn))
+      camera?.getVideoTracks().forEach((t) => (t.enabled = this.state.cameraOn))
+      screen?.getVideoTracks().forEach((t) => {
+        t.contentHint = 'motion'
+        // The browser's own "Stop sharing" button ends the broadcast instead of leaving viewers on a frozen frame.
+        t.addEventListener('ended', () => this.endLive(), { once: true })
+      })
 
-    if (!camera && !screen) {
-      this.set({ goingLive: false, notice: 'Allow camera and microphone access to go live.' })
-      return
-    }
-
-    camera?.getVideoTracks().forEach((t) => (t.contentHint = 'motion'))
-    camera?.getAudioTracks().forEach((t) => (t.enabled = this.state.micOn))
-    camera?.getVideoTracks().forEach((t) => (t.enabled = this.state.cameraOn))
-    screen?.getVideoTracks().forEach((t) => {
-      t.contentHint = 'motion'
-      // The browser's own "Stop sharing" button ends the broadcast instead of leaving viewers on a frozen frame.
-      t.addEventListener('ended', () => this.endLive(), { once: true })
-    })
-
-    this.set({ localCamera: camera ?? undefined, localScreen: screen ?? undefined, live: true, goingLive: false })
-    this.links.forEach((link) => this.attachLocal(link))
-    await this.publishStreamKind()
-    void this.patchSelf({ muted: !this.state.micOn || !camera?.getAudioTracks().length })
-    if (sharing && !camera?.getAudioTracks().length) {
-      this.set({ notice: 'Your microphone is unavailable, so viewers only hear shared audio.' })
+      this.set({ localCamera: camera ?? undefined, localScreen: screen ?? undefined, live: true, goingLive: false })
+      this.links.forEach((link) => this.attachLocal(link))
+      await this.publishStreamKind()
+      void this.patchSelf({ muted: !this.state.micOn || !camera?.getAudioTracks().length })
+      if (sharing && !camera?.getAudioTracks().length) {
+        this.set({ notice: 'Your microphone is unavailable, so viewers only hear shared audio.' })
+      }
+    } catch (error) {
+      console.error('[live] go live failed', error)
+      this.set({
+        goingLive: false,
+        notice: 'Could not start your broadcast. Allow camera or screen access and try again, or link Twitch, YouTube or Kick.',
+      })
     }
   }
 
@@ -269,28 +280,36 @@ export class LiveSession {
 
   private openScreen(q: QualityPreset) {
     if (!supportsScreenShare()) return Promise.resolve(null)
-    return navigator.mediaDevices
-      .getDisplayMedia({
-        video: { frameRate: { ideal: q.frameRate }, width: { ideal: q.width }, height: { ideal: q.height } },
-        audio: true,
-      })
-      .catch(() => null)
+    try {
+      return navigator.mediaDevices
+        .getDisplayMedia({
+          video: { frameRate: { ideal: q.frameRate }, width: { ideal: q.width }, height: { ideal: q.height } },
+          audio: true,
+        })
+        .catch(() => null)
+    } catch {
+      return Promise.resolve(null)
+    }
   }
 
   private openMicrophone() {
-    return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => null)
+    const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined
+    if (!media?.getUserMedia) return Promise.resolve(null)
+    return media.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }).catch(() => null)
   }
 
   private openCamera(facing: CameraFacing, q: QualityPreset) {
+    const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined
+    if (!media?.getUserMedia) return Promise.resolve(null)
     const video: MediaTrackConstraints = {
       facingMode: { ideal: facing },
       width: { ideal: Math.min(q.width, 1280) },
       height: { ideal: Math.min(q.height, 720) },
       frameRate: { ideal: 30 },
     }
-    return navigator.mediaDevices
+    return media
       .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video })
-      .catch(() => navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => null))
+      .catch(() => media.getUserMedia({ audio: true }).catch(() => null))
   }
 
   /**
@@ -310,8 +329,10 @@ export class LiveSession {
       return sender ? [{ link, sender }] : []
     })
 
+    const media = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined
+    if (!media?.getUserMedia) return
     const capture = async (facing: CameraFacing) =>
-      navigator.mediaDevices
+      media
         .getUserMedia({
           video: { facingMode: { exact: facing }, width: { ideal: Math.min(q.width, 1280) }, height: { ideal: Math.min(q.height, 720) }, frameRate: { ideal: 30 } },
         })

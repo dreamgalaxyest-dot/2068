@@ -58,7 +58,7 @@ export function LoanList({ entries }: { entries: LedgerEntry[] }) {
               You owe {entry.backerName}{' '}
               <span className="font-normal text-muted-foreground">
                 for{' '}
-                <Link href={`/crowdfund/${entry.matchId}`} className="underline-offset-2 hover:underline">
+                <Link href={`/matches/${entry.matchId}`} className="underline-offset-2 hover:underline">
                   {entry.matchTitle}
                 </Link>
               </span>
@@ -139,7 +139,7 @@ export function SupporterList({ entries }: { entries: LedgerEntry[] }) {
           <ul className="mt-2 flex flex-col gap-1 text-sm text-muted-foreground">
             {group.matches.map((entry) => (
               <li key={entry.id} className="flex justify-between gap-3">
-                <Link href={`/crowdfund/${entry.matchId}`} className="truncate underline-offset-2 hover:underline">
+                <Link href={`/matches/${entry.matchId}`} className="truncate underline-offset-2 hover:underline">
                   {entry.matchTitle}
                 </Link>
                 <span className="shrink-0 tabular-nums">{formatDollars(entry.principalCents)}</span>

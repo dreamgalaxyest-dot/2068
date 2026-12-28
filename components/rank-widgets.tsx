@@ -43,7 +43,7 @@ export function MatchHistory({ matches }: { matches: MatchResult[] }) {
       <EmptyState
         icon={Swords}
         title="No matches yet"
-        description="Verified bracket results will show up here once you have played."
+        description="Completed matches and verified results will show up here once you have played."
       />
     )
   }
@@ -54,11 +54,11 @@ export function MatchHistory({ matches }: { matches: MatchResult[] }) {
           <span
             className={cn(
               'flex size-7 items-center justify-center rounded-md font-display text-xs font-bold',
-              m.result === 'W' ? 'bg-success/15 text-success' : 'bg-destructive/15 text-destructive',
+              m.result === 'W' ? 'bg-success/15 text-success' : m.result === 'L' ? 'bg-destructive/15 text-destructive' : 'bg-muted text-muted-foreground',
             )}
           >
-            <span className="sr-only">{m.result === 'W' ? 'Win' : 'Loss'}</span>
-            <span aria-hidden="true">{m.result}</span>
+            <span className="sr-only">{m.result === 'W' ? 'Win' : m.result === 'L' ? 'Loss' : 'Draw'}</span>
+            <span aria-hidden="true">{m.result === 'W' ? 'W' : m.result === 'L' ? 'L' : 'D'}</span>
           </span>
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium">{m.opponent}</p>

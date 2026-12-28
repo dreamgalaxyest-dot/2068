@@ -9,7 +9,7 @@ import { ArenaBadges, CosmicArena, type ArenaHudData } from './cosmic-arena'
 import { LiveChatPanel } from './live-chat-panel'
 import { PLATFORM_LABELS, type StreamSource } from '@/lib/stream-embed'
 
-const EMBEDDABLE = new Set(['twitch', 'youtube'])
+const EMBEDDABLE = new Set(['twitch', 'youtube', 'kick'])
 const noopSubscribe = () => () => {}
 const readHostname = () => window.location.hostname
 

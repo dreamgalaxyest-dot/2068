@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import Link from 'next/link'
-import { Check, Radio, Swords, Trophy, X } from 'lucide-react'
+import { Check, Radio, Swords, Trophy, UserPlus, X } from 'lucide-react'
 import {
+  acceptChallengeAction,
   admitPlayersAction,
   joinLobbyAction,
   leaveLobbyAction,
@@ -29,9 +30,11 @@ const STATUS_COPY: Record<AutoMatch['status'], string> = {
 
 const FORMATS: { id: LobbyFormat; label: string }[] = [
   { id: 'team', label: 'Team' },
-  { id: '1v1', label: '1v1' },
+  { id: '1v1', label: '1v1 Duel' },
   { id: 'koth', label: 'King of the Hill' },
 ]
+
+const FORMAT_LABEL: Record<LobbyFormat, string> = { team: 'Team', '1v1': '1v1 Duel', koth: 'King of the Hill' }
 
 const fieldClass =
   'h-9 w-full rounded-lg border border-input bg-secondary px-3 text-sm focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none'
@@ -43,7 +46,6 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
 
   const [format, setFormat] = useState<LobbyFormat>(initial.format)
   const [game, setGame] = useState(initial.game)
-  const [notForFame, setNotForFame] = useState(initial.notForFame)
   const [streamUrl, setStreamUrl] = useState(initial.stream?.url ?? '')
 
   const [winner, setWinner] = useState<'A' | 'B' | ''>('')
@@ -83,31 +85,47 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
   const sideLimit = match.format === 'team' ? 5 : 1
   const sideAdmitted = (side: 'A' | 'B') => match.members.filter((m) => m.state === 'admitted' && m.side === side).length
   const resultOpen = match.status === 'live' && match.resultStatus !== 'verified' && !!me && me.state === 'admitted'
+  const hostName = match.members.find((m) => m.id === match.hostId)?.name ?? match.players.find((p) => p.id === match.hostId)?.name ?? 'Host'
+  const sideName = (side: 'A' | 'B') => {
+    const names = match.members.filter((m) => m.side === side && m.state === 'admitted').map((m) => m.name)
+    return names.length ? names.join(' & ') : side === 'B' ? 'Challenger slot' : hostName
+  }
+  const canAccept = setupOpen && match.open && !isHost && me?.state !== 'admitted'
+  const matchTitle = match.game?.trim() ? `${match.game.trim()} · ${FORMAT_LABEL[match.format] ?? match.format}` : `${hostName}'s ${FORMAT_LABEL[match.format] ?? match.format} Open Challenge`
 
   return (
     <div className="flex flex-col gap-6">
-      <Panel title={match.notForFame ? 'Not for Fame match' : 'Match lobby'}>
+      <Panel title={`${matchTitle} · Not for Fame`}>
         <p role="status" className="text-sm text-muted-foreground">{STATUS_COPY[match.status]}</p>
-        {match.notForFame ? (
-          <p className="mt-2 text-xs text-accent">
-            Bragging rights only: #BR and #SR points are awarded. Backing is disabled for this match.
-          </p>
-        ) : null}
+        <p className="mt-2 text-xs text-accent">
+          Not for Fame (bragging rights only): 100% CloutBucks (CB) stakes plus SR and BR points. No cash wagering.
+        </p>
         {error ? <p role="alert" className="mt-3 text-sm text-destructive">{error}</p> : null}
+        {canAccept ? (
+          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">Open challenge from {hostName}</p>
+              <p className="text-xs text-muted-foreground">Accept to lock directly into the opponent slot.</p>
+            </div>
+            <Button disabled={pending} onClick={() => act(() => acceptChallengeAction(match.id))} className="gap-2">
+              <UserPlus className="size-4" aria-hidden="true" />
+              {pending ? 'Joining…' : 'Accept Challenge · Join Match'}
+            </Button>
+          </div>
+        ) : null}
         {setupOpen && me?.state === 'invited' ? (
-          <p className="mt-3 text-sm text-accent">
-            You are paired. Pick a side below so the host can admit you.
-          </p>
+          <p className="mt-3 text-sm text-accent">You are paired. Pick a side below so the host can admit you.</p>
         ) : null}
         {setupOpen && me?.state === 'pending' ? (
-          <p className="mt-3 text-sm text-muted-foreground">
-            Waiting for the host to admit you. You can switch sides below.
-          </p>
+          <p className="mt-3 text-sm text-muted-foreground">Waiting for the host to admit you. You can switch sides below.</p>
+        ) : null}
+        {setupOpen && me?.state === 'admitted' && !isHost ? (
+          <p className="mt-3 text-sm text-success">You are locked in for this match.</p>
         ) : null}
       </Panel>
 
       {setupOpen && isHost ? (
-        <Panel title="Match setup" description="Choose how you want to play, then connect your live stream.">
+        <Panel title="Match setup" description="Pick the game and format, then connect your live stream.">
           <div className="flex flex-col gap-4">
             <fieldset className="flex flex-col gap-2">
               <legend className="text-xs font-medium text-muted-foreground">Match type</legend>
@@ -132,22 +150,18 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
               <span className="text-xs font-medium text-muted-foreground">Game</span>
               <input value={game} onChange={(e) => setGame(e.target.value)} maxLength={60} placeholder="NBA 2K27" className={fieldClass} />
             </label>
-            <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" checked={notForFame} onChange={(e) => setNotForFame(e.target.checked)} className="mt-1" />
-              <span>
-                Not for Fame (bragging rights only)
-                <span className="block text-xs text-muted-foreground">Only #BR and #SR points are awarded and nobody can back the match. Requires a live stream.</span>
-              </span>
-            </label>
+            <p className="rounded-lg bg-secondary/60 px-3 py-2 text-xs text-muted-foreground">
+              Every match is <strong className="text-foreground">Not for Fame</strong>: bragging rights only with CloutBucks (CB) stakes and SR/BR points. No cash wagering.
+            </p>
             <label className="flex flex-col gap-1.5 text-sm">
               <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <Radio className="size-3.5" aria-hidden="true" /> Go Live: YouTube or Twitch URL
+                <Radio className="size-3.5" aria-hidden="true" /> Optional live stream: Twitch or YouTube URL
               </span>
               <input value={streamUrl} onChange={(e) => setStreamUrl(e.target.value)} placeholder="https://www.twitch.tv/yourchannel" className={fieldClass} />
             </label>
             <Button
               disabled={pending}
-              onClick={() => act(() => updateSetupAction(match.id, { format, game, notForFame, streamUrl }))}
+              onClick={() => act(() => updateSetupAction(match.id, { format, game, streamUrl }))}
               className="self-start"
             >
               {pending ? 'Saving...' : 'Save setup'}
@@ -157,9 +171,9 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
       ) : (
         <Panel title="Match setup">
           <dl className="grid gap-2 text-sm sm:grid-cols-3">
-            <div><dt className="text-xs text-muted-foreground">Type</dt><dd>{FORMATS.find((f) => f.id === match.format)?.label}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Type</dt><dd>{FORMAT_LABEL[match.format] ?? match.format}</dd></div>
             <div><dt className="text-xs text-muted-foreground">Game</dt><dd>{match.game || 'Not chosen yet'}</dd></div>
-            <div><dt className="text-xs text-muted-foreground">Region</dt><dd>{match.region || 'Anywhere'}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Hometown</dt><dd>{match.region || 'Anywhere'}</dd></div>
           </dl>
         </Panel>
       )}
@@ -170,13 +184,13 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
         </Panel>
       ) : null}
 
-      <Panel title="Sides">
+      <Panel title="Players">
         <div className="grid gap-4 sm:grid-cols-2">
           {(['A', 'B'] as const).map((side) => (
             <div key={side} className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold">Side {side}</h3>
-                {setupOpen && me?.state !== 'admitted' ? (
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="truncate text-sm font-semibold">{side === 'A' ? `${hostName}'s side` : 'Challenger side'}</h3>
+                {setupOpen && me?.state !== 'admitted' && !isHost ? (
                   <Button
                     size="sm"
                     disabled={pending || me?.side === side || sideAdmitted(side) >= sideLimit}
@@ -206,6 +220,11 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
                     ) : null}
                   </li>
                 ))}
+                {match.members.filter((m) => m.side === side).length === 0 ? (
+                  <li className="rounded-lg border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+                    {side === 'B' ? 'Open slot — waiting for a challenger' : 'No player yet'}
+                  </li>
+                ) : null}
               </ul>
             </div>
           ))}
@@ -230,6 +249,7 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
                 {isHost ? 'Cancel lobby' : 'Leave lobby'}
               </Button>
             ) : null}
+            <Button variant="ghost" render={<Link href={`/matches/${match.id}`} />}>View match ticket</Button>
           </div>
         ) : null}
       </Panel>
@@ -247,7 +267,7 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
               }}
             >
               {match.resultStatus === 'rejected' ? <p className="text-sm text-destructive">The last result was rejected. Please resubmit.</p> : null}
-              <fieldset className="flex gap-2">
+              <fieldset className="flex flex-wrap gap-2">
                 <legend className="mb-2 text-xs font-medium text-muted-foreground">Winner</legend>
                 {(['A', 'B'] as const).map((s) => (
                   <button
@@ -257,15 +277,15 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
                     onClick={() => setWinner(s)}
                     className={cn('rounded-full border border-border px-3 py-1.5 text-xs font-medium text-muted-foreground', winner === s && 'border-primary/50 bg-primary/15 text-foreground')}
                   >
-                    Side {s}
+                    {sideName(s)}
                   </button>
                 ))}
               </fieldset>
               <div className="grid grid-cols-2 gap-3">
-                <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">Side A score
+                <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">{sideName('A')} score
                   <input inputMode="numeric" value={scoreA} onChange={(e) => setScoreA(e.target.value)} className={fieldClass} />
                 </label>
-                <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">Side B score
+                <label className="flex flex-col gap-1.5 text-xs text-muted-foreground">{sideName('B')} score
                   <input inputMode="numeric" value={scoreB} onChange={(e) => setScoreB(e.target.value)} className={fieldClass} />
                 </label>
               </div>
@@ -282,7 +302,7 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
 
       {match.resultStatus === 'verified' ? (
         <Panel title="Result verified">
-          <p className="text-sm text-muted-foreground">Side {match.winnerSide} won. Points were awarded.</p>
+          <p className="text-sm text-muted-foreground">{match.winnerSide ? sideName(match.winnerSide) : 'The winner'} won. Points were awarded.</p>
         </Panel>
       ) : null}
     </div>

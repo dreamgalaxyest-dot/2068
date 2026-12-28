@@ -268,7 +268,7 @@ export async function cancelMatch(admin: SessionUser, matchId: string, reason: s
 
   const notices: NewNotification[] = []
   const notified = new Set<string>()
-  const link = `/crowdfund/${matchId}`
+  const link = `/matches/${matchId}`
   for (const [userId, refund] of plan.refunds) {
     const amountCents = refund.backingCents + refund.extraCents
     const points = reverted.get(userId)
