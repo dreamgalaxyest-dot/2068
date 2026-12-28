@@ -5,11 +5,12 @@ import { getSessionUser } from '@/lib/session'
 
 export const dynamic = 'force-dynamic'
 
-const HEYGEN_TOKEN_URL = 'https://api.heygen.com/v1/streaming.create_token'
+const LIVEAVATAR_TOKEN_URL = 'https://api.liveavatar.com/v1/sessions/token'
 
 /**
- * Issues a one-time HeyGen streaming token for the Alien AI avatar. The API key stays on the server (HEYGEN_API_KEY);
- * only the short-lived token reaches the browser. Super staff only.
+ * Issues a one-time LiveAvatar session token for the Alien AI avatar. LiveAvatar replaces the retired HeyGen
+ * Streaming (Interactive Avatar) API. The API key stays on the server (LIVEAVATAR_API_KEY); only the short-lived
+ * session token reaches the browser. Super staff only.
  */
 export async function POST() {
   return respond(async () => {
@@ -17,22 +18,25 @@ export async function POST() {
     if (!user) throw new FintechError(401, 'Sign in required.', 'unauthenticated')
     await requireStaffRole(user, 'super')
 
-    const apiKey = process.env.HEYGEN_API_KEY?.trim()
-    if (!apiKey) throw new FintechError(503, 'HeyGen is not configured: set HEYGEN_API_KEY on the server.', 'not_configured')
-    const avatarId = process.env.HEYGEN_AVATAR_ID?.trim()
-    if (!avatarId) throw new FintechError(503, 'Set HEYGEN_AVATAR_ID on the server to choose the Alien AI avatar.', 'not_configured')
+    const apiKey = process.env.LIVEAVATAR_API_KEY?.trim()
+    if (!apiKey) throw new FintechError(503, 'LiveAvatar is not configured: set LIVEAVATAR_API_KEY on the server.', 'not_configured')
+    const avatarId = process.env.LIVEAVATAR_AVATAR_ID?.trim()
+    if (!avatarId) throw new FintechError(503, 'Set LIVEAVATAR_AVATAR_ID on the server to choose the Alien AI avatar.', 'not_configured')
 
-    const res = await fetch(HEYGEN_TOKEN_URL, {
+    const res = await fetch(LIVEAVATAR_TOKEN_URL, {
       method: 'POST',
-      headers: { 'x-api-key': apiKey, 'Content-Type': 'application/json' },
+      headers: { 'X-API-KEY': apiKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ mode: 'FULL', avatar_id: avatarId }),
       cache: 'no-store',
     })
-    const data = (await res.json().catch(() => null)) as { data?: { token?: string }; message?: string } | null
-    const token = data?.data?.token
-    if (!res.ok || !token) {
-      throw new FintechError(502, `HeyGen did not issue a token${data?.message ? `: ${data.message}` : ''}.`, 'heygen_error')
+    const data = (await res.json().catch(() => null)) as
+      | { data?: { session_token?: string }; message?: string; detail?: unknown }
+      | null
+    const sessionToken = data?.data?.session_token
+    if (!res.ok || !sessionToken) {
+      throw new FintechError(502, `LiveAvatar did not issue a session token${data?.message ? `: ${data.message}` : ''}.`, 'liveavatar_error')
     }
 
-    return { token, avatarId }
+    return { sessionToken, avatarId }
   })
 }
