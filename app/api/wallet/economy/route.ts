@@ -13,6 +13,7 @@ import { userProfiles, wallets } from '@/lib/db/schema'
 import { getPointTotals } from '@/lib/points'
 import { pool } from '@/lib/db'
 import { parseWagerCb } from '@/lib/social/wagers'
+import { isRateLimited } from '@/lib/rate-limit'
 
 export const dynamic = 'force-dynamic'
 
@@ -67,8 +68,12 @@ async function gift(sender: { id: string; name: string; email: string; admin: bo
     if (!recipient) throw new FintechError(404, 'No player with that gamertag.', 'recipient_not_found')
     if (recipient.userId === sender.id) throw new FintechError(400, 'You cannot gift CloutBucks to yourself.', 'invalid_input')
 
-    const senderWallet = await lockWallet(tx, sender.id)
-    const recipientWallet = await lockWallet(tx, recipient.userId)
+    // Lock in user id order so two players gifting each other at once cannot deadlock.
+    const [firstId, secondId] = sender.id < recipient.userId ? [sender.id, recipient.userId] : [recipient.userId, sender.id]
+    const firstWallet = await lockWallet(tx, firstId)
+    const secondWallet = await lockWallet(tx, secondId)
+    const senderWallet = firstId === sender.id ? firstWallet : secondWallet
+    const recipientWallet = firstId === sender.id ? secondWallet : firstWallet
     const balance = centsFromDb(senderWallet.cloutbucksBalance)
     if (balance < amount * CLOUTBUCK_UNITS) {
       throw new FintechError(402, 'Not enough available CloutBucks to send that gift.', 'insufficient_cloutbucks')
@@ -133,6 +138,9 @@ export async function POST(request: Request) {
   return respond(async () => {
     const user = await requireArenaUser()
     const body = await readJson(request)
+    if (await isRateLimited(`wallet-${user.id}`, 30, 60_000)) {
+      throw new FintechError(429, 'Too many wallet requests. Wait a minute and try again.', 'rate_limited')
+    }
     if (body.action === 'gift') return gift(user, body)
     if (body.action === 'convert') return convert(user, body)
     throw new FintechError(400, 'Unsupported action.', 'invalid_input')

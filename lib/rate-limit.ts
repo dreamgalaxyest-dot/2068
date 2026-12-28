@@ -45,6 +45,26 @@ export async function recordFailure(key: string, windowMs: number): Promise<void
   })
 }
 
+/** Counts one request against `key` and returns true once more than `max` requests landed in the window. */
+export async function isRateLimited(key: string, max: number, windowMs: number): Promise<boolean> {
+  const now = Date.now()
+  if (!isStoreConfigured()) {
+    const current = memory.get(key)
+    const active = current && current.resetAt > now
+    const failures = active ? current.failures + 1 : 1
+    memory.set(key, { failures, resetAt: active ? current.resetAt : now + windowMs })
+    return failures > max
+  }
+  const target = ref(key)
+  return store().runTransaction(async (tx) => {
+    const data = (await tx.get(target)).data()
+    const active = data && Number(data.resetAt) > now
+    const failures = active ? Number(data.failures ?? 0) + 1 : 1
+    tx.set(target, { failures, resetAt: active ? Number(data.resetAt) : now + windowMs })
+    return failures > max
+  })
+}
+
 export async function clearFailures(key: string): Promise<void> {
   if (!isStoreConfigured()) {
     memory.delete(key)

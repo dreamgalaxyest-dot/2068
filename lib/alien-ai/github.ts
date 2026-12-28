@@ -10,12 +10,13 @@ const WRITABLE_PREFIXES = ['app/', 'components/', 'lib/', 'hooks/'] as const
 const WRITABLE_EXTENSION = /\.(ts|tsx|css)$/
 // Money, auth, access control, the database layer and the assistants themselves need a human-written change.
 const PROTECTED_PATHS = [
-  /^app\/api\/admin\//,
-  /^app\/api\/webhooks?\//,
-  /^app\/api\/stripe\//,
+  /^app\/api\//,
   /^lib\/alien-ai\//,
   /^lib\/fintech\//,
   /^lib\/db\//,
+  /^lib\/social\/(ticket-escrow|match-tickets|wagers|orbit)\.tsx?$/,
+  /^lib\/(lobby|profiles|points|stats|account-deletion)\.tsx?$/,
+  /^(middleware|proxy)\.tsx?$/,
   /^lib\/(auth|auth-client|session|roles|access|billing|payouts|stripe|stripe-env|stripe-runtime|crypto|rate-limit|account-lock)\.tsx?$/,
 ]
 const SECRET_PATH = /(^|\/)(\.env[^/]*|[^/]*\.(pem|key|p12))$/i

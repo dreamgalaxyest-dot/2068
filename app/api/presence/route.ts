@@ -21,9 +21,14 @@ export async function POST(request: Request) {
 /** Global live counter: players online in the last 10 seconds, plus the online roster. */
 export async function GET(request: Request) {
   const url = new URL(request.url)
+  const wantsRoster = url.searchParams.get('players') === '1'
+  // The count is public; the roster of named players is only for signed-in players.
+  if (wantsRoster && !(await getSessionUser())) {
+    return Response.json({ ok: false, error: 'Sign in to see who is online.' }, { status: 401 })
+  }
   const [online, players] = await Promise.all([
     getOnlineCount(),
-    url.searchParams.get('players') === '1' ? getOnlinePlayers() : Promise.resolve(undefined),
+    wantsRoster ? getOnlinePlayers() : Promise.resolve(undefined),
   ])
   return Response.json(
     players ? { online, players } : { online },

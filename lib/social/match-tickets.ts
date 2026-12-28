@@ -150,11 +150,11 @@ export async function clearMatchTicketOpponent(matchId: string, player2Id: strin
 export async function confirmMatchTicketOpponent(matchId: string, player2Id: string): Promise<void> {
   await inTransaction(async (q) => {
     const found = await q(
-      `SELECT player1_id, wager_cloutbucks::int AS wager, locked_in_stone_at FROM match_tickets WHERE match_id = $1 FOR UPDATE`,
+      `SELECT player1_id, status, wager_cloutbucks::int AS wager, locked_in_stone_at FROM match_tickets WHERE match_id = $1 FOR UPDATE`,
       [matchId],
     )
     const ticket = found.rows[0]
-    if (!ticket || ticket.locked_in_stone_at) return
+    if (!ticket || ticket.locked_in_stone_at || ticket.status !== 'locked') return
     await q(`UPDATE match_tickets SET player2_id = $2 WHERE match_id = $1`, [matchId, player2Id])
     const wager = Number(ticket.wager ?? 0)
     for (const id of [String(ticket.player1_id), player2Id].sort()) await escrowStake(q, matchId, id, wager)
@@ -165,6 +165,7 @@ export async function confirmMatchTicketOpponent(matchId: string, player2Id: str
 /** Returns every held stake when a lobby is closed before the ticket was locked in stone. */
 export async function cancelOpenMatchTicket(matchId: string): Promise<void> {
   await inTransaction(async (q) => {
+    await q(`SELECT 1 FROM match_tickets WHERE match_id = $1 FOR UPDATE`, [matchId])
     if (await isLockedInStone(q, matchId)) throw new TicketLockedError()
     await refundTicketCore(q, matchId)
     await q(`UPDATE match_tickets SET status = 'refunded', settled_at = now() WHERE match_id = $1 AND status = 'locked'`, [matchId])

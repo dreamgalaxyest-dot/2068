@@ -131,6 +131,11 @@ async function lockTicketIfLive(id: string) {
     await confirmMatchTicketOpponent(lobby.id, opponent.id)
   } catch (error) {
     console.error('[lobby] ticket lock failed', error)
+    // Stakes could not be escrowed, so the match must not stay live with an unlocked ticket.
+    await matches()
+      .doc(lobby.id)
+      .update({ status: 'matched', startedAt: null })
+      .catch((rollbackError) => console.error('[lobby] live rollback failed', rollbackError))
     throw ticketHttpError(error)
   }
 }
@@ -311,7 +316,7 @@ export async function acceptChallenge(user: SessionUser, id: string) {
       if (!existing && !match.open) throw new HttpError(403, 'This lobby is invite-only. Pick a side to ask the host.')
       const taken = (side: 'A' | 'B') => match.members.filter((m) => m.state === 'admitted' && m.side === side).length
       const side: 'A' | 'B' = taken('B') === 0 ? 'B' : taken('A') === 0 ? 'A' : 'B'
-      if (taken(side) >= TEAM_SIDE_LIMIT) throw new HttpError(409, 'This lobby is full.')
+      if (taken(side) >= sideLimit(match.format)) throw new HttpError(409, 'This lobby is full.')
       const members: LobbyMember[] = existing
         ? match.members.map((m) => (m.id === user.id ? { ...m, side } : m))
         : [...match.members, { id: user.id, name: user.name, side, state: 'admitted' as const }]
@@ -622,18 +627,7 @@ export async function submitResult(user: SessionUser, id: string, input: ResultI
     }
   })
 
-  if (match.resultStatus === 'submitted' && match.winnerSide) {
-    await recordLobbyResultHistory({
-      matchId: match.id,
-      gameTitle: match.game,
-      winnerSide: match.winnerSide,
-      scoreA,
-      scoreB,
-      members: match.members,
-      brDelta: BR_PARTICIPATION,
-    }).catch((error) => console.error('[lobby] history record failed', error))
-  }
-
+  // Match history is written once, when an admin verifies the result (see reviewResult).
   const admins = await adminRecipientIds()
   await createNotifications(
     admins.map((userId) => ({
@@ -733,7 +727,14 @@ export async function reviewResult(admin: SessionUser, id: string, decision: unk
       })
     }
     tx.update(ref, { resultStatus: 'verified', winnerSide: winner, reviewedBy: admin.id, reviewedAt: new Date(), reviewNote: note })
-    return { match, notify, winner }
+    const stored = snap.data() ?? {}
+    return {
+      match,
+      notify,
+      winner,
+      scoreA: typeof stored.scoreA === 'number' ? stored.scoreA : null,
+      scoreB: typeof stored.scoreB === 'number' ? stored.scoreB : null,
+    }
   })
 
   await createNotifications(outcome.notify)
@@ -746,8 +747,8 @@ export async function reviewResult(admin: SessionUser, id: string, decision: unk
       matchId: outcome.match.id,
       gameTitle: outcome.match.game,
       winnerSide: outcome.winner,
-      scoreA: null,
-      scoreB: null,
+      scoreA: ('scoreA' in outcome ? outcome.scoreA : null) ?? null,
+      scoreB: ('scoreB' in outcome ? outcome.scoreB : null) ?? null,
       members: outcome.match.members,
       srDelta: ticketAwardsSr ? SR_WIN_AWARD : srPointsFor('match'),
       brDelta: BR_PARTICIPATION,
