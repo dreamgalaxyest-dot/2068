@@ -1,6 +1,11 @@
-import { PassBuyButton } from '@/components/pass-buy-button'
-import { PASSES, formatCb, type PassId } from '@/lib/pass-catalog'
+import { PaymentLinkButton } from '@/components/payment-link-button'
 import { cn } from '@/lib/utils'
+
+export const BUY_BUTTONS = {
+  thirtyDay: 'buy_btn_1UqMO3KDcRBB7ZFw8EKPPmwF',
+  annual: 'buy_btn_1UqMPxKDcRBB7ZFwiM4Ry1hP',
+  cloutbucks: 'buy_btn_1UqMS9KDcRBB7ZFweI4ez4NJ',
+} as const
 
 function ControllerGlyphs() {
   return (
@@ -13,34 +18,40 @@ function ControllerGlyphs() {
   )
 }
 
-function PassCard({
-  passId,
+/** Controller-styled card whose custom button sits in front of a live Stripe Buy Button. */
+export function PassCard({
   eyebrow,
+  title,
+  price,
   detail,
+  buyButtonId,
   buttonLabel,
   featured,
+  className,
 }: {
-  passId: PassId
   eyebrow: string
+  title: string
+  price: string
   detail: string
+  buyButtonId: string
   buttonLabel: string
   featured?: boolean
+  className?: string
 }) {
-  const pass = PASSES[passId]
   return (
-    <article className={cn('ps-controller flex flex-col gap-5 p-6', featured && 'md:-translate-y-1')}>
+    <article className={cn('ps-controller flex flex-col gap-5 p-6', featured && 'md:-translate-y-1', className)}>
       <header className="flex items-start justify-between gap-4">
         <div>
           <p className="font-display text-[11px] font-semibold tracking-[0.25em] text-accent uppercase">{eyebrow}</p>
-          <h3 className="mt-1 font-display text-lg font-bold text-balance">{pass.label}</h3>
+          <h3 className="mt-1 font-display text-lg font-bold text-balance">{title}</h3>
         </div>
         <ControllerGlyphs />
       </header>
       <div>
-        <p className="font-display text-4xl font-bold tabular-nums">{formatCb(pass.costCb)}</p>
+        <p className="font-display text-4xl font-bold tabular-nums">{price}</p>
         <p className="mt-1 text-sm text-pretty text-muted-foreground">{detail}</p>
       </div>
-      <PassBuyButton className="mt-auto" passId={passId} label={buttonLabel} />
+      <PaymentLinkButton className="mt-auto" buyButtonId={buyButtonId} label={buttonLabel} price={price} />
     </article>
   )
 }
@@ -49,18 +60,36 @@ export function PlatformPasses() {
   return (
     <div className="grid gap-5 md:grid-cols-2">
       <PassCard
-        passId="monthly"
         eyebrow="30 days"
+        title="30-Day DG Platform Pass"
+        price="$30"
         detail="Full competitive access for 30 days. Flexible and easy to renew."
+        buyButtonId={BUY_BUTTONS.thirtyDay}
         buttonLabel="Get 30-day pass"
       />
       <PassCard
-        passId="yearly"
         eyebrow="Best value"
-        detail="A full year of competitive access at the lowest cost per month."
+        title="Annual DG Platform Pass"
+        price="$100"
+        detail="A full year of competitive access at the lowest price per month."
+        buyButtonId={BUY_BUTTONS.annual}
         buttonLabel="Get annual pass"
         featured
       />
     </div>
+  )
+}
+
+export function CloutBucksPurchase() {
+  return (
+    <PassCard
+      eyebrow="CloutBucks"
+      title="1,000 CloutBucks"
+      price="$100"
+      detail="Add 1,000 CloutBucks to your wallet. Use them across Clout Books and Bragging Rights."
+      buyButtonId={BUY_BUTTONS.cloutbucks}
+      buttonLabel="Add CloutBucks"
+      className="max-w-md"
+    />
   )
 }

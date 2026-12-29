@@ -1,8 +1,8 @@
 import type { Metadata } from 'next'
-import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { Coins, Wallet } from 'lucide-react'
 import { PageHeader, Panel } from '@/components/panel'
+import { CloutBucksPurchase } from '@/components/stripe-buy-button'
 import CloutBucksEconomyHub from '@/components/wallet/CloutBucksEconomyHub'
 import { getWalletView } from '@/lib/arena/wallet-view'
 import { pool } from '@/lib/db'
@@ -54,14 +54,8 @@ export default async function WalletPage() {
         </div>
       </div>
       <CloutBucksEconomyHub userId={user.id} />
-      <Panel id="earn-cloutbucks" title="Earning CloutBucks" description="CloutBucks come from playing, never from cash.">
-        <p className="text-sm text-pretty text-muted-foreground">
-          Win matches and wagers, convert your SR and BR points above, or receive gifts from other players. Spend them on wagers, gifts and your{' '}
-          <Link href="/billing#passes" className="font-medium text-foreground underline underline-offset-2">
-            DG Platform Pass
-          </Link>
-          .
-        </p>
+      <Panel id="buy-cloutbucks" title="Buy CloutBucks" description="Top up your CloutBucks balance with a secure Stripe checkout.">
+        <CloutBucksPurchase />
       </Panel>
       <Panel title="CloutBucks activity">
         {rows.length ? (
