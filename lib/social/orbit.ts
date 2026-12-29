@@ -202,6 +202,41 @@ async function createThread(userId: string, kind: OrbitThread['kind'], name: str
   }
 }
 
+/**
+ * Group chats and squads: the creator deletes the whole chat for everyone, any other member leaves it.
+ * Direct messages are not deletable here.
+ */
+export async function removeThread(threadId: string, userId: string): Promise<{ result: 'deleted' | 'left' }> {
+  await assertMember(threadId, userId)
+  const { rows } = await pool.query<{ kind: OrbitThread['kind']; created_by: string | null }>(
+    `select kind, created_by from orbit_threads where id = $1`,
+    [threadId],
+  )
+  const thread = rows[0]
+  if (!thread) throw new FintechError(404, 'Thread not found.', 'not_found')
+  if (thread.kind === 'dm') throw new FintechError(400, 'Direct messages cannot be deleted.', 'invalid_input')
+
+  if (thread.created_by === userId) {
+    await pool.query(`delete from orbit_threads where id = $1 and created_by = $2`, [threadId, userId])
+    return { result: 'deleted' }
+  }
+
+  const client = await pool.connect()
+  try {
+    await client.query('begin')
+    await client.query(`delete from orbit_members where thread_id = $1 and user_id = $2`, [threadId, userId])
+    const left = await client.query<{ n: number }>(`select count(*)::int as n from orbit_members where thread_id = $1`, [threadId])
+    if (left.rows[0].n < 2) await client.query(`delete from orbit_threads where id = $1`, [threadId])
+    await client.query('commit')
+  } catch (error) {
+    await client.query('rollback').catch(() => undefined)
+    throw error
+  } finally {
+    client.release()
+  }
+  return { result: 'left' }
+}
+
 export async function getThreadMessages(threadId: string, userId: string, afterId = 0): Promise<{ messages: OrbitMessage[]; liveActive: boolean; liveHostId: string | null }> {
   await assertMember(threadId, userId)
   await expireStaleLive().catch(() => undefined)

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import DGMatchTicket, { type MatchTicketData } from '@/components/matches/DGMatchTicket'
 
-type TicketsResponse = { tickets?: MatchTicketData[]; error?: string }
+type TicketsResponse = { tickets?: MatchTicketData[]; isAdmin?: boolean; error?: string }
 
 async function fetchTickets(url: string): Promise<TicketsResponse> {
   const res = await fetch(url, { cache: 'no-store' })
@@ -28,6 +28,7 @@ export function MatchTicketsBoard({
   const router = useRouter()
   const [joining, setJoining] = useState<string | null>(null)
   const [joinError, setJoinError] = useState('')
+  const [deleting, setDeleting] = useState<string | null>(null)
   const params = new URLSearchParams()
   if (status) params.set('status', status)
   if (mine) params.set('mine', '1')
@@ -58,6 +59,21 @@ export function MatchTicketsBoard({
     }
   }
 
+  async function removeTicket(ticketId: string) {
+    setJoinError('')
+    setDeleting(ticketId)
+    try {
+      const res = await fetch(`/api/matches/tickets/${ticketId}`, { method: 'DELETE' })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(typeof json?.error === 'string' ? json.error : json?.error?.message ?? 'Could not delete this ticket.')
+      await mutate()
+    } catch (e) {
+      setJoinError(e instanceof Error ? e.message : 'Could not delete this ticket.')
+    } finally {
+      setDeleting(null)
+    }
+  }
+
   if (isLoading) return <p className="text-sm text-muted-foreground">Loading match tickets...</p>
   if (error) return <p role="alert" className="text-sm text-destructive">{error.message}</p>
 
@@ -67,7 +83,7 @@ export function MatchTicketsBoard({
   return (
     <div className="flex flex-col gap-3">
       {joinError ? <p role="alert" className="text-sm text-destructive">{joinError}</p> : null}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] justify-items-center gap-4">
         {tickets.map((ticket) => {
           const matchId = ticket.match_id || ticket.id
           const href = `/matches/${matchId}`
@@ -80,6 +96,8 @@ export function MatchTicketsBoard({
               href={href}
               onJoinMatch={openSlot && !mine ? (id) => void join(id, ticket) : undefined}
               joinPending={joining === matchId}
+              onDelete={data?.isAdmin ? (id) => void removeTicket(id) : undefined}
+              deletePending={deleting === ticket.id}
             />
           )
         })}

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { CheckCheck, Lock, Share2, Video } from "lucide-react";
+import { CheckCheck, Lock, Share2, Trash2, Video } from "lucide-react";
 import { officialTierName } from "@/lib/tiers";
 import { formatAmerican, matchOdds, SR_LOSS_AWARD, SR_WIN_AWARD, type SideOdds } from "@/lib/social/odds";
 
@@ -72,12 +72,12 @@ const tierTone = (tier?: string | null) => {
 function TicketAvatar({ avatar, tag }: { avatar?: string | null; tag: string }) {
   if (avatar && /^(data:image\/|https?:\/\/|\/)/.test(avatar)) {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={avatar} alt={`${tag} avatar`} className="size-12 shrink-0 rounded-full border-2 border-white/25 object-cover" />;
+    return <img src={avatar} alt={`${tag} avatar`} className="size-9 shrink-0 rounded-full border-2 border-white/25 object-cover" />;
   }
   return (
     <span
       aria-hidden="true"
-      className="flex size-12 shrink-0 items-center justify-center rounded-full border-2 border-white/25 bg-white/10 text-lg font-black text-white"
+      className="flex size-9 shrink-0 items-center justify-center rounded-full border-2 border-white/25 bg-white/10 text-sm font-black text-white"
     >
       {tag.replace(/^@/, "").slice(0, 1).toUpperCase() || "D"}
     </span>
@@ -129,15 +129,21 @@ export default function DGMatchTicket({
   onJoinMatch,
   href,
   joinPending = false,
+  onDelete,
+  deletePending = false,
 }: {
   ticket: MatchTicketData;
   viewerUserId?: string;
+  /** Admin-only: when provided, shows a delete control. */
+  onDelete?: (ticketId: string) => void;
+  deletePending?: boolean;
   onJoinMatch?: (matchId: string) => void;
   /** Link to the dynamic match ticket page (/matches/[id]). */
   href?: string;
   joinPending?: boolean;
 }) {
   const [shareNote, setShareNote] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const matchId = ticket.match_id || ticket.id;
   const p1Tag = displayTag(ticket.player1_gamertag);
   const p2Tag = ticket.player2_gamertag ? displayTag(ticket.player2_gamertag) : null;
@@ -195,10 +201,10 @@ export default function DGMatchTicket({
     tag: string; avatar?: string | null; tier?: string | null; sr: number; odds: SideOdds | null; won: boolean; score?: number | null; record?: string | null;
   }) {
     return (
-      <div className={`flex items-center gap-3 px-3.5 py-3 ${won ? "bg-[#19f08a]/10" : ""}`}>
+      <div className={`flex items-center gap-2 px-2.5 py-2 ${won ? "bg-[#19f08a]/10" : ""}`}>
         <TicketAvatar avatar={avatar} tag={tag} />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-lg font-extrabold leading-tight text-white">{tag}</p>
+          <p className="truncate text-sm font-extrabold leading-tight text-white">{tag}</p>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${tierTone(tier)}`}>
               {tierLabel(tier)} • {Number(sr).toLocaleString("en-US")} SR
@@ -227,13 +233,13 @@ export default function DGMatchTicket({
   return (
     <article
       aria-label={`Match ticket ${code}: ${title}`}
-      className="relative mx-auto w-full max-w-md overflow-hidden rounded-3xl border border-[#8a6bff]/40 bg-[#0b0f1d] text-white shadow-[0_0_60px_-12px_rgba(138,107,255,0.55)]"
+      className="relative mx-auto w-full max-w-xs min-w-0 overflow-hidden rounded-2xl border border-[#8a6bff]/40 bg-[#0b0f1d] text-white shadow-[0_0_40px_-14px_rgba(138,107,255,0.55)]"
     >
-      <header className="relative px-5 pb-5 pt-7 text-center">
-        <div className="mx-auto flex size-14 items-center justify-center rounded-2xl border border-[#8a6bff]/60 bg-gradient-to-br from-[#2a1f5c] to-[#10234a] text-lg font-black tracking-tighter text-cyan-200 shadow-[0_0_24px_rgba(138,107,255,0.5)]">
+      <header className="relative px-4 pb-3 pt-4 text-center">
+        <div className="mx-auto flex size-9 items-center justify-center rounded-xl border border-[#8a6bff]/60 bg-gradient-to-br from-[#2a1f5c] to-[#10234a] text-sm font-black tracking-tighter text-cyan-200 shadow-[0_0_16px_rgba(138,107,255,0.5)]">
           DG
         </div>
-        <h2 className="mt-4 text-balance text-2xl font-black uppercase leading-tight tracking-tight sm:text-[1.7rem]">{title}</h2>
+        <h2 className="mt-2 text-balance text-base font-black uppercase leading-tight tracking-tight break-words">{title}</h2>
         <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
           <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider ${STATUS_STYLE[statusLabel] ?? STATUS_STYLE.OPEN}`}>
             {statusLabel === "LIVE" ? <span className="size-1.5 animate-pulse rounded-full bg-[#19f08a]" aria-hidden="true" /> : null}
@@ -264,8 +270,8 @@ export default function DGMatchTicket({
         <div className="mx-6 border-t-2 border-dashed border-white/20" />
       </div>
 
-      <div className="space-y-4 px-5 pb-5 pt-4">
-        <p className="mx-auto w-fit rounded-full border border-white/15 bg-white/5 px-3.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-widest text-slate-300">
+      <div className="space-y-3 px-3 pb-3 pt-3">
+        <p className="mx-auto w-fit max-w-full truncate rounded-full border border-white/15 bg-white/5 px-3 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-300">
           Ticket No: {code}
         </p>
 
@@ -311,29 +317,20 @@ export default function DGMatchTicket({
 
         <dl className="divide-y divide-white/10 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] text-xs">
           {[
-            ["Match format", ticket.match_type?.trim() || "Open duel"],
-            ["Stakes", `${stake.toLocaleString("en-US")} CloutBucks (CB)`],
-            ["Reward", `+${SR_WIN_AWARD} SR & BRAGGING RIGHTS (#BR)`],
-            ["Platform & region", platformLine],
+            ["Format", ticket.match_type?.trim() || "Open duel"],
+            ["Stakes", `${stake.toLocaleString("en-US")} CB`],
+            ["Reward", `+${SR_WIN_AWARD} SR & #BR`],
+            ["Platform", platformLine],
           ].map(([label, value]) => (
-            <div key={label} className="grid grid-cols-[8.5rem_1fr] gap-3 px-3.5 py-2.5">
+            <div key={label} className="grid grid-cols-[4.5rem_1fr] gap-2 px-3 py-1.5">
               <dt className="font-semibold uppercase tracking-wide text-slate-400">{label}</dt>
-              <dd className="text-right font-bold uppercase tracking-wide text-slate-100">{value}</dd>
+              <dd className="truncate text-right font-bold uppercase tracking-wide text-slate-100">{value}</dd>
             </div>
           ))}
-          <div className="space-y-1.5 px-3.5 py-3">
+          <div className="px-3 py-2">
             <Barcode seed={code} />
-            <p className="text-center font-mono text-[10px] uppercase tracking-widest text-slate-500">
-              DG Match ID #{code.replace(/^DG-/, "")}
-            </p>
           </div>
         </dl>
-
-        {!isClosed && stake > 0 ? (
-          <p className="text-center text-[11px] leading-relaxed text-slate-400">
-            Stakes are held in escrow the moment they are placed. Loser takes +{SR_LOSS_AWARD} SR, winner takes the pot and +{SR_WIN_AWARD} SR.
-          </p>
-        ) : null}
 
         <div className="space-y-2.5">
           {joinable ? (
@@ -355,14 +352,39 @@ export default function DGMatchTicket({
               {isClosed ? "View result" : hasOpponent ? "Watch live / Join arena" : "Open ticket"}
             </Link>
           ) : null}
-          <button
-            type="button"
-            onClick={shareTicket}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-sm font-bold uppercase tracking-wide text-slate-100 transition hover:bg-white/10"
-          >
-            <Share2 className="size-4" aria-hidden="true" />
-            Share ticket
-          </button>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={shareTicket}
+              className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-bold uppercase tracking-wide text-slate-100 transition hover:bg-white/10"
+            >
+              <Share2 className="size-3.5" aria-hidden="true" />
+              Share
+            </button>
+            {onDelete ? (
+              confirmDelete ? (
+                <button
+                  type="button"
+                  disabled={deletePending}
+                  onClick={() => onDelete(ticket.id)}
+                  className="flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-red-400/60 bg-red-500/20 px-3 py-2 text-xs font-bold uppercase tracking-wide text-red-200 transition hover:bg-red-500/30 disabled:opacity-60"
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                  {deletePending ? "Deleting..." : "Confirm"}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  aria-label={`Delete ticket ${code}`}
+                  className="flex items-center justify-center gap-1.5 rounded-lg border border-red-400/30 bg-red-500/5 px-3 py-2 text-xs font-bold uppercase tracking-wide text-red-300 transition hover:bg-red-500/15"
+                >
+                  <Trash2 className="size-3.5" aria-hidden="true" />
+                  Delete
+                </button>
+              )
+            ) : null}
+          </div>
           <p role="status" aria-live="polite" className="min-h-4 text-center text-[11px] text-cyan-200">
             {shareNote || (viewerResult ? `You ${viewerResult === "WON" ? "won" : "lost"} this ticket.` : "")}
           </p>

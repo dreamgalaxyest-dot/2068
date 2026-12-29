@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { PartnerBrands } from '@/components/partner-brands'
+import { SocialLinks } from '@/components/social-links'
 
 type FooterLink = { label: string; href?: string }
 
@@ -52,6 +53,10 @@ export function SiteFooter() {
             <p className="max-w-sm leading-relaxed text-pretty">
               Compete on skill, earn bragging rights and build your legacy in a community made for players of every age.
             </p>
+            <div className="flex flex-col gap-3">
+              <h2 className="font-display text-xs font-semibold tracking-[0.25em] text-foreground uppercase">Follow DreamGalaxyEst</h2>
+              <SocialLinks />
+            </div>
           </div>
 
           <nav aria-label="Footer" className="grid grid-cols-2 gap-8 sm:grid-cols-3">

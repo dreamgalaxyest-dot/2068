@@ -65,8 +65,10 @@ export function PassCard({
         <p className="font-display text-4xl font-bold tabular-nums">{price}</p>
         <p className="mt-1 text-sm text-pretty text-muted-foreground">{detail}</p>
       </div>
-      <div className="mt-auto rounded-2xl border border-white/5 bg-black/40 p-3 shadow-[inset_0_2px_10px_rgb(0_0_0/0.6)]">
-        <StripeBuyButton buyButtonId={buyButtonId} />
+      <div className="mt-auto min-w-0 overflow-hidden rounded-2xl border border-cyan-300/30 bg-gradient-to-b from-[#1a1650] to-[#0a1030] p-2 shadow-[0_0_24px_-6px_rgba(103,232,249,0.45),inset_0_1px_0_rgb(255_255_255/0.08)]">
+        <div className="mx-auto max-w-full overflow-hidden rounded-xl [&_stripe-buy-button]:block [&_stripe-buy-button]:max-w-full">
+          <StripeBuyButton buyButtonId={buyButtonId} />
+        </div>
       </div>
     </article>
   )
