@@ -1,15 +1,5 @@
+import { CheckoutButton, type CheckoutTarget } from '@/components/checkout-button'
 import { cn } from '@/lib/utils'
-
-export const BUY_BUTTONS = {
-  thirtyDay: 'buy_btn_1UqMO3KDcRBB7ZFw8EKPPmwF',
-  annual: 'buy_btn_1UqMPxKDcRBB7ZFwiM4Ry1hP',
-  cloutbucks: 'buy_btn_1UqMS9KDcRBB7ZFweI4ez4NJ',
-} as const
-
-/** A publishable key is safe in the browser; the hero key is preferred, with the legacy key as a fallback. */
-function publishableKey() {
-  return process.env.NEXT_PUBLIC_HERO_2068_STRIPE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || ''
-}
 
 function ControllerGlyphs() {
   return (
@@ -22,25 +12,14 @@ function ControllerGlyphs() {
   )
 }
 
-export function StripeBuyButton({ buyButtonId }: { buyButtonId: string }) {
-  const key = publishableKey()
-  if (!key) {
-    return (
-      <p role="alert" className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
-        Checkout is not available yet. The Stripe publishable key is missing.
-      </p>
-    )
-  }
-  return <stripe-buy-button buy-button-id={buyButtonId} publishable-key={key} />
-}
-
 /** Controller-styled frame around a Stripe Buy Button. */
 export function PassCard({
   eyebrow,
   title,
   price,
   detail,
-  buyButtonId,
+  target,
+  buttonLabel,
   featured,
   className,
 }: {
@@ -48,7 +27,8 @@ export function PassCard({
   title: string
   price: string
   detail: string
-  buyButtonId: string
+  target: CheckoutTarget
+  buttonLabel: string
   featured?: boolean
   className?: string
 }) {
@@ -65,11 +45,7 @@ export function PassCard({
         <p className="font-display text-4xl font-bold tabular-nums">{price}</p>
         <p className="mt-1 text-sm text-pretty text-muted-foreground">{detail}</p>
       </div>
-      <div className="mt-auto min-w-0 overflow-hidden rounded-2xl border border-cyan-300/30 bg-gradient-to-b from-[#1a1650] to-[#0a1030] p-2 shadow-[0_0_24px_-6px_rgba(103,232,249,0.45),inset_0_1px_0_rgb(255_255_255/0.08)]">
-        <div className="mx-auto max-w-full overflow-hidden rounded-xl [&_stripe-buy-button]:block [&_stripe-buy-button]:max-w-full">
-          <StripeBuyButton buyButtonId={buyButtonId} />
-        </div>
-      </div>
+      <CheckoutButton className="mt-auto" target={target} label={buttonLabel} price={price} />
     </article>
   )
 }
@@ -82,14 +58,16 @@ export function PlatformPasses() {
         title="30-Day DG Platform Pass"
         price="$30"
         detail="Full competitive access for 30 days. Flexible and easy to renew."
-        buyButtonId={BUY_BUTTONS.thirtyDay}
+        target={{ kind: 'plan', planId: 'monthly' }}
+        buttonLabel="Get 30-day pass"
       />
       <PassCard
         eyebrow="Best value"
         title="Annual DG Platform Pass"
         price="$100"
         detail="A full year of competitive access at the lowest price per month."
-        buyButtonId={BUY_BUTTONS.annual}
+        target={{ kind: 'plan', planId: 'yearly' }}
+        buttonLabel="Get annual pass"
         featured
       />
     </div>
@@ -99,11 +77,12 @@ export function PlatformPasses() {
 export function CloutBucksPurchase() {
   return (
     <PassCard
-      eyebrow="CloutBucks"
-      title="1,000 CloutBucks"
+      eyebrow="Wallet top-up"
+      title="Add $100 to your wallet"
       price="$100"
-      detail="Add 1,000 CloutBucks to your wallet. Use them across Clout Books and Bragging Rights."
-      buyButtonId={BUY_BUTTONS.cloutbucks}
+      detail="Funds land in your wallet once Stripe confirms the payment. Convert them to CloutBucks for matches and wagers."
+      target={{ kind: 'deposit', dollars: 100 }}
+      buttonLabel="Add funds"
       className="max-w-md"
     />
   )

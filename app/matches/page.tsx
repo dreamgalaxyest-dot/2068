@@ -48,8 +48,8 @@ export default async function MatchesPage({ searchParams }: { searchParams: Prom
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
       <PageHeader eyebrow="Watch" title="Matches" description="Live broadcasts, open matches you can join right now, and the archive of completed matches." />
       <div className="flex flex-wrap gap-3">
-        <GoLiveButton />
-        <GoLiveButton label="Post Open Challenge" />
+        <GoLiveButton allowWager />
+        <GoLiveButton label="Post Open Challenge" allowWager />
       </div>
       <nav aria-label="Match view" className="flex flex-wrap gap-2">
         {(Object.keys(VIEW_LABELS) as ViewId[]).map((id) => (
