@@ -1,5 +1,11 @@
-import { CheckoutButton, type CheckoutTarget } from '@/components/checkout-button'
+import { PaymentLinkButton } from '@/components/payment-link-button'
 import { cn } from '@/lib/utils'
+
+export const BUY_BUTTONS = {
+  thirtyDay: 'buy_btn_1UqMO3KDcRBB7ZFw8EKPPmwF',
+  annual: 'buy_btn_1UqMPxKDcRBB7ZFwiM4Ry1hP',
+  cloutbucks: 'buy_btn_1UqMS9KDcRBB7ZFweI4ez4NJ',
+} as const
 
 function ControllerGlyphs() {
   return (
@@ -12,13 +18,13 @@ function ControllerGlyphs() {
   )
 }
 
-/** Controller-styled frame around a Stripe Buy Button. */
+/** Controller-styled card whose custom button sits in front of a live Stripe Buy Button. */
 export function PassCard({
   eyebrow,
   title,
   price,
   detail,
-  target,
+  buyButtonId,
   buttonLabel,
   featured,
   className,
@@ -27,7 +33,7 @@ export function PassCard({
   title: string
   price: string
   detail: string
-  target: CheckoutTarget
+  buyButtonId: string
   buttonLabel: string
   featured?: boolean
   className?: string
@@ -45,7 +51,7 @@ export function PassCard({
         <p className="font-display text-4xl font-bold tabular-nums">{price}</p>
         <p className="mt-1 text-sm text-pretty text-muted-foreground">{detail}</p>
       </div>
-      <CheckoutButton className="mt-auto" target={target} label={buttonLabel} price={price} />
+      <PaymentLinkButton className="mt-auto" buyButtonId={buyButtonId} label={buttonLabel} price={price} />
     </article>
   )
 }
@@ -58,7 +64,7 @@ export function PlatformPasses() {
         title="30-Day DG Platform Pass"
         price="$30"
         detail="Full competitive access for 30 days. Flexible and easy to renew."
-        target={{ kind: 'plan', planId: 'monthly' }}
+        buyButtonId={BUY_BUTTONS.thirtyDay}
         buttonLabel="Get 30-day pass"
       />
       <PassCard
@@ -66,7 +72,7 @@ export function PlatformPasses() {
         title="Annual DG Platform Pass"
         price="$100"
         detail="A full year of competitive access at the lowest price per month."
-        target={{ kind: 'plan', planId: 'yearly' }}
+        buyButtonId={BUY_BUTTONS.annual}
         buttonLabel="Get annual pass"
         featured
       />
@@ -77,12 +83,12 @@ export function PlatformPasses() {
 export function CloutBucksPurchase() {
   return (
     <PassCard
-      eyebrow="Wallet top-up"
-      title="Add $100 to your wallet"
+      eyebrow="CloutBucks"
+      title="1,000 CloutBucks"
       price="$100"
-      detail="Funds land in your wallet once Stripe confirms the payment. Convert them to CloutBucks for matches and wagers."
-      target={{ kind: 'deposit', dollars: 100 }}
-      buttonLabel="Add funds"
+      detail="Add 1,000 CloutBucks to your wallet. Use them across Clout Books and Bragging Rights."
+      buyButtonId={BUY_BUTTONS.cloutbucks}
+      buttonLabel="Add CloutBucks"
       className="max-w-md"
     />
   )

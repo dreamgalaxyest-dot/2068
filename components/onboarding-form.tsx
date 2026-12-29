@@ -79,8 +79,7 @@ export function OnboardingForm({ next, defaultTag }: { next: string; defaultTag:
       </fieldset>
 
       <p className="rounded-lg border border-border bg-secondary/40 p-3 text-xs text-muted-foreground">
-        Identity verification (including SSN) will be handled by Stripe Identity before your first payout. Dream Galaxy never
-        collects or stores your SSN.
+        Dream Galaxy runs on CloutBucks only. We never ask for a card, bank account or SSN.
       </p>
 
       {state.error ? (
