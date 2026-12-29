@@ -22,6 +22,7 @@ function toEvent(id: string, data: DocumentData): TournamentEvent {
     prize: String(data.prize ?? ''),
     startsAt: typeof data.startsAt === 'string' ? data.startsAt : null,
     createdAt: created ? created.toISOString() : '',
+    platformHosted: data.platformHosted === true,
   }
 }
 

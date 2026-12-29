@@ -48,7 +48,7 @@ export function TournamentList({ items, selectedId }: { items: TournamentEvent[]
                 <CalendarClock className="size-3.5" aria-hidden="true" />
                 {formatStart(t.startsAt)}
               </span>
-              <span>Hosted by {t.ownerName || 'organizer'}</span>
+              <span>{t.platformHosted ? 'Hosted by 2068' : `Hosted by ${t.ownerName || 'organizer'}`}</span>
             </div>
           </div>
           <div className="flex items-center gap-4 sm:flex-col sm:items-end sm:gap-2">

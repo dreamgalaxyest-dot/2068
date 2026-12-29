@@ -68,7 +68,7 @@ export function PaymentLinkButton({
   if (!key) {
     return (
       <p role="alert" className={cn('rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground', className)}>
-        Checkout is not available yet. The Stripe publishable key is missing.
+        Checkout could not load right now. Refresh the page, or contact support if it keeps happening.
       </p>
     )
   }
