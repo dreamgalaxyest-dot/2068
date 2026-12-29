@@ -64,12 +64,12 @@ export function DailyQuotaTracker({
 
       <ul className="flex flex-col gap-2.5">
         <Row done={quota.volumeComplete}>
-          <p className="font-medium">Back 25 players or $25.00</p>
+          <p className="font-medium">Back 25 players or 25 CB</p>
           <p className={cn('tabular-nums', playersDone ? 'text-success' : tone === 'dark' ? 'text-white/75' : 'text-muted-foreground')}>
             {players} / {QUOTA_UNIQUE_PLAYERS} Players
           </p>
           <p className={cn('tabular-nums', dollarsDone ? 'text-success' : tone === 'dark' ? 'text-white/75' : 'text-muted-foreground')}>
-            ${dollars.toFixed(2)} / ${target.toFixed(2)} Backed
+            {dollars.toFixed(2)} / {target.toFixed(2)} CB Backed
           </p>
         </Row>
 

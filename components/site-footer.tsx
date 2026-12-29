@@ -27,7 +27,7 @@ const GROUPS: { title: string; links: FooterLink[] }[] = [
 const DISCLAIMERS = [
   {
     title: 'Skill-based competition',
-    body: 'DreamGalaxyEst is a skill-based competition and community platform for all ages. Backing and crowdfunding involve real money, are not investments and carry no guarantee of return.',
+    body: 'DreamGalaxyEst is a skill-based competition and community platform for all ages. Backing and crowdfunding use CloutBucks, our in-app currency, which has no cash value and is not an investment.',
   },
   {
     title: 'Not for Fame',

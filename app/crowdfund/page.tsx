@@ -49,7 +49,7 @@ export default async function CrowdfundPage() {
         </Panel>
       ) : null}
 
-      <Panel title="Open matches" description="Backing is a pledge for now; card payments connect with Stripe in the next phase.">
+      <Panel title="Open matches" description="Backing is paid in CloutBucks from your wallet.">
         {open.length ? (
           <div className="grid gap-4 lg:grid-cols-2">
             {open.map((m) => (

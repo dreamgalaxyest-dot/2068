@@ -1,4 +1,5 @@
-import { CheckoutButton, type CheckoutTarget } from '@/components/checkout-button'
+import { PassBuyButton } from '@/components/pass-buy-button'
+import { PASSES, formatCb, type PassId } from '@/lib/pass-catalog'
 import { cn } from '@/lib/utils'
 
 function ControllerGlyphs() {
@@ -12,40 +13,34 @@ function ControllerGlyphs() {
   )
 }
 
-/** Controller-styled frame around a Stripe Buy Button. */
-export function PassCard({
+function PassCard({
+  passId,
   eyebrow,
-  title,
-  price,
   detail,
-  target,
   buttonLabel,
   featured,
-  className,
 }: {
+  passId: PassId
   eyebrow: string
-  title: string
-  price: string
   detail: string
-  target: CheckoutTarget
   buttonLabel: string
   featured?: boolean
-  className?: string
 }) {
+  const pass = PASSES[passId]
   return (
-    <article className={cn('ps-controller flex flex-col gap-5 p-6', featured && 'md:-translate-y-1', className)}>
+    <article className={cn('ps-controller flex flex-col gap-5 p-6', featured && 'md:-translate-y-1')}>
       <header className="flex items-start justify-between gap-4">
         <div>
           <p className="font-display text-[11px] font-semibold tracking-[0.25em] text-accent uppercase">{eyebrow}</p>
-          <h3 className="mt-1 font-display text-lg font-bold text-balance">{title}</h3>
+          <h3 className="mt-1 font-display text-lg font-bold text-balance">{pass.label}</h3>
         </div>
         <ControllerGlyphs />
       </header>
       <div>
-        <p className="font-display text-4xl font-bold tabular-nums">{price}</p>
+        <p className="font-display text-4xl font-bold tabular-nums">{formatCb(pass.costCb)}</p>
         <p className="mt-1 text-sm text-pretty text-muted-foreground">{detail}</p>
       </div>
-      <CheckoutButton className="mt-auto" target={target} label={buttonLabel} price={price} />
+      <PassBuyButton className="mt-auto" passId={passId} label={buttonLabel} />
     </article>
   )
 }
@@ -54,36 +49,18 @@ export function PlatformPasses() {
   return (
     <div className="grid gap-5 md:grid-cols-2">
       <PassCard
+        passId="monthly"
         eyebrow="30 days"
-        title="30-Day DG Platform Pass"
-        price="$30"
         detail="Full competitive access for 30 days. Flexible and easy to renew."
-        target={{ kind: 'plan', planId: 'monthly' }}
         buttonLabel="Get 30-day pass"
       />
       <PassCard
+        passId="yearly"
         eyebrow="Best value"
-        title="Annual DG Platform Pass"
-        price="$100"
-        detail="A full year of competitive access at the lowest price per month."
-        target={{ kind: 'plan', planId: 'yearly' }}
+        detail="A full year of competitive access at the lowest cost per month."
         buttonLabel="Get annual pass"
         featured
       />
     </div>
-  )
-}
-
-export function CloutBucksPurchase() {
-  return (
-    <PassCard
-      eyebrow="Wallet top-up"
-      title="Add $100 to your wallet"
-      price="$100"
-      detail="Funds land in your wallet once Stripe confirms the payment. Convert them to CloutBucks for matches and wagers."
-      target={{ kind: 'deposit', dollars: 100 }}
-      buttonLabel="Add funds"
-      className="max-w-md"
-    />
   )
 }

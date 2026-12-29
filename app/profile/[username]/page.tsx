@@ -21,7 +21,7 @@ type Props = { params: Promise<{ username: string }> }
 
 const PLATFORM_LABEL = { psn: 'PlayStation', xbox: 'Xbox', steam: 'PC' } as const
 const cb = (cents: number) => (cents / 100).toLocaleString('en-US', { maximumFractionDigits: 0 })
-const usd = (cents: number) => (cents / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' })
+const backed = (cents: number) => `${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} CB`
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { username } = await params
@@ -46,7 +46,7 @@ export default async function PublicProfilePage({ params }: Props) {
     ['SR', profile.sr.toLocaleString('en-US')],
     ['Rank', profile.position ? `#${profile.position}` : 'Unranked'],
     ['CloutBucks won', `${cb(profile.cloutbucksWonCents)} CB`],
-    ['Backing received', usd(profile.backingReceivedCents)],
+    ['Backing received', backed(profile.backingReceivedCents)],
   ]
 
   return (

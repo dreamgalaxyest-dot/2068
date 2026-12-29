@@ -31,7 +31,6 @@ export default function MatchScheduleCalendar({
   const [matchType, setMatchType] = useState("1v1 Ranked Duel");
   const [wagerCb, setWagerCb] = useState<number>(100);
   const [isPromoted, setIsPromoted] = useState(false);
-  const [promoProvider, setPromoProvider] = useState<"stripe" | "paypal">("stripe");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [createdShareUrl, setCreatedShareUrl] = useState<string | null>(null);
@@ -84,7 +83,6 @@ export default function MatchScheduleCalendar({
           scheduledDate: selectedDate,
           wagerCb,
           isPromoted,
-          promoPaymentProvider: isPromoted ? promoProvider : null,
         }),
       });
 
@@ -256,17 +254,7 @@ export default function MatchScheduleCalendar({
               </div>
             </label>
 
-            {isPromoted ? (
-              <select
-                value={promoProvider}
-                onChange={(e) => setPromoProvider(e.target.value as "stripe" | "paypal")}
-                aria-label="Promotion payment provider"
-                className="rounded-xl border border-white/15 bg-slate-950 px-3 py-2 text-sm text-white"
-              >
-                <option value="stripe">Pay with Stripe</option>
-                <option value="paypal">Pay with PayPal</option>
-              </select>
-            ) : null}
+
           </div>
         </div>
 
