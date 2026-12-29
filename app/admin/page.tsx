@@ -3,7 +3,7 @@ import Link from 'next/link'
 import AlienAIConferenceRoom from '@/components/admin/AlienAIConferenceRoom'
 import { AuditLogEditor } from '@/components/admin/audit-log-editor'
 import { redirect } from 'next/navigation'
-import { Banknote, Newspaper, Radio, ShieldAlert, UsersRound } from 'lucide-react'
+import { Banknote, Newspaper, Radio, ShieldAlert, Trophy, UsersRound } from 'lucide-react'
 import { EmptyState, PageHeader, Panel } from '@/components/panel'
 import { listAudit } from '@/lib/audit'
 import { getStaffRoles, type StaffRole } from '@/lib/roles'
@@ -19,6 +19,7 @@ const SECTIONS: { href: string; title: string; description: string; role: StaffR
   { href: '/admin/matches', title: 'Match control', description: 'Force start, stop or delete any match in real time.', role: 'moderation', icon: ShieldAlert },
   { href: '/admin/results', title: 'Match results', description: 'Verify results submitted by players and award points.', role: 'moderation', icon: ShieldAlert },
   { href: '/admin/support', title: 'Support tickets', description: 'Reply to player support requests.', role: 'moderation', icon: ShieldAlert },
+  { href: '/admin/tournaments', title: 'Platform tournaments', description: 'Create tournaments that nobody hosts. Players register and the bracket starts itself.', role: 'super', icon: Trophy },
   { href: '/admin/payouts', title: 'Payouts', description: 'Queue, approve and send weekly payouts.', role: 'super', icon: Banknote },
   { href: '/admin/users', title: 'Users', description: 'Review accounts and delete test or abusive users.', role: 'super', icon: UsersRound },
   { href: '/admin/staff', title: 'Staff & roles', description: 'Delegate access to other accounts.', role: 'super', icon: UsersRound },

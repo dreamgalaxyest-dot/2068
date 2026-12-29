@@ -5,6 +5,7 @@ import { Lock, Mic, MicOff, PhoneOff, RefreshCcw, UsersRound, Video, VideoOff } 
 import { PlayerAvatar } from '@/components/player-avatar'
 import type { OrbitCall, OrbitCallParticipant, OrbitThread } from '@/lib/social/orbit'
 import { useOrbitCall } from '@/components/orbit/use-orbit-call'
+import { useDeepSpaceRingtone } from '@/components/orbit/use-deep-space-ringtone'
 import { cn } from '@/lib/utils'
 
 function CallVideo({
@@ -144,6 +145,7 @@ export function OrbitCallPanel({
     ? [...remotes.map((p) => ({ p, local: false })), ...(me ? [{ p: { ...me, tag: me.tag || 'You' }, local: true }] : [])]
     : []
   const primaryRemote = remotes[0]
+  useDeepSpaceRingtone(isHost && !ended && call.status === 'ringing' && remotes.length === 0)
 
   return (
     <div className="relative mx-auto flex h-[34rem] max-h-[85dvh] min-h-[26rem] w-full max-w-md min-w-0 flex-col overflow-hidden rounded-[2rem] border border-white/15 bg-gradient-to-b from-[#0b1030] to-[#04060f] p-2.5 text-white shadow-[0_0_40px_rgb(99_102_241/0.25)]">

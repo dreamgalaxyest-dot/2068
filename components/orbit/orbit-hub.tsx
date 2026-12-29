@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { LiveBadge } from '@/components/live-badge'
 import { OrbitCallPanel } from '@/components/orbit/orbit-call-panel'
+import { useDeepSpaceRingtone } from '@/components/orbit/use-deep-space-ringtone'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { Button } from '@/components/ui/button'
 import type { FriendCard, FriendLists } from '@/lib/social/friends'
@@ -251,6 +252,7 @@ function IncomingCallModal({
   onAnswer: (call: OrbitCall, accept: boolean) => Promise<void>
 }) {
   const [busy, setBusy] = useState(false)
+  useDeepSpaceRingtone(true)
   const host = call.participants.find((p) => p.userId === call.hostId)
   const others = call.participants.filter((p) => p.state === 'joined' && p.userId !== viewerId)
 
