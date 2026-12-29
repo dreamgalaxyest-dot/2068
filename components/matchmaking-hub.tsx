@@ -3,7 +3,8 @@
 import { useId, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { BadgeCheck, Loader2, Plus, Swords, Trophy } from 'lucide-react'
+import { BadgeCheck, Coins, Loader2, Plus, Swords, Trophy } from 'lucide-react'
+import { WagerField } from '@/components/matches/wager-field'
 import { Modal } from '@/components/ui/modal'
 import { DailyQuotaTracker } from '@/components/quota/daily-quota-tracker'
 import { formatTierMinimumCb, OFFICIAL_TIERS, officialTierName, tierRankOf } from '@/lib/tiers'
@@ -92,6 +93,7 @@ function ChallengeCard({ challenge, viewerId, viewerTier }: { challenge: Challen
   const router = useRouter()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [confirming, setConfirming] = useState(false)
   const { game, tagline } = splitTitle(challenge.gameTitle)
   const mine = viewerId === challenge.hostId
   const tiersAbove = viewerTier ? tierIndex(challenge.tier) - tierIndex(viewerTier) : 0
@@ -154,6 +156,13 @@ function ChallengeCard({ challenge, viewerId, viewerTier }: { challenge: Challen
         {tagline ? <p className="mt-0.5 text-sm text-pretty text-muted-foreground">&ldquo;{tagline}&rdquo;</p> : null}
       </div>
 
+      {challenge.wagerCb > 0 ? (
+        <p className="flex w-fit items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-3 py-1 text-xs font-bold text-accent">
+          <Coins className="size-3.5" aria-hidden />
+          {challenge.wagerCb.toLocaleString('en-US')} CB wager · pot {(challenge.wagerCb * 2).toLocaleString('en-US')} CB
+        </p>
+      ) : null}
+
       {giantSlayer ? (
         <p className="flex w-fit items-center gap-1.5 rounded-full bg-primary/15 px-3 py-1 text-xs font-bold text-primary">
           <Trophy className="size-3.5" aria-hidden />
@@ -177,12 +186,12 @@ function ChallengeCard({ challenge, viewerId, viewerTier }: { challenge: Challen
         ) : (
           <button
             type="button"
-            onClick={() => void accept()}
+            onClick={() => (challenge.wagerCb > 0 && !confirming ? setConfirming(true) : void accept())}
             disabled={pending || challenge.status !== 'open'}
             className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-lg bg-primary text-sm font-bold text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:opacity-60"
           >
             {pending ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Swords className="size-4" aria-hidden />}
-            Accept Challenge
+            {confirming ? `Match ${challenge.wagerCb.toLocaleString('en-US')} CB` : 'Accept Challenge'}
           </button>
         )}
         <Link
@@ -213,6 +222,7 @@ function PostChallengeModal({
   const [platform, setPlatform] = useState<ArenaPlatform>('playstation')
   const [crossplay, setCrossplay] = useState(false)
   const [tagline, setTagline] = useState('')
+  const [wager, setWager] = useState(0)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -228,12 +238,13 @@ function PostChallengeModal({
       const res = await fetch('/api/arena/matches', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ mode: '1v1', genre, platform, gameTitle, crossplay }),
+        body: JSON.stringify({ mode: '1v1', genre, platform, gameTitle, crossplay, wagerCloutbucks: wager }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data?.error?.message ?? data?.error ?? 'Could not post your challenge.')
       onClose()
       setTagline('')
+      setWager(0)
       router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not post your challenge.')
@@ -279,6 +290,7 @@ function PostChallengeModal({
           <label htmlFor={`${uid}-tag`} className="text-sm font-medium">Callout tagline <span className="font-normal text-muted-foreground">(optional)</span></label>
           <input id={`${uid}-tag`} value={tagline} onChange={(e) => setTagline(e.target.value)} maxLength={40} placeholder="Run it back, no excuses" className={field} />
         </div>
+        <WagerField value={wager} onChange={setWager} disabled={pending} />
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
         <button
           type="submit"

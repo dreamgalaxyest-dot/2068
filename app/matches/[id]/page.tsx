@@ -77,7 +77,7 @@ export default async function MatchDetailPage({ params }: { params: Promise<{ id
               <p className="text-xs text-muted-foreground">
                 Join {view.hostName}&apos;s match as the challenger.
               </p>
-              <AcceptMatchButton matchId={view.id} />
+              <AcceptMatchButton matchId={view.id} wagerCb={Number(view.ticket.wager_cb || 0)} />
             </div>
           ) : null}
           {view.isOpen && view.isPlayer && !view.isHost ? (

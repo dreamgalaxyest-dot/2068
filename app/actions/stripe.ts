@@ -1,5 +1,6 @@
 'use server'
 
+import { headers } from 'next/headers'
 import { prepareCheckout, PLANS, isPlanId, type PlanId } from '@/lib/billing'
 import { checkoutErrorMessage, getStripe } from '@/lib/stripe-runtime'
 import { getSessionUser, HttpError } from '@/lib/session'
@@ -45,6 +46,59 @@ function logCheckoutFailure(error: unknown) {
     requestId: typeof e?.requestId === 'string' ? e.requestId : undefined,
     message: typeof e?.message === 'string' ? e.message : undefined,
   })
+}
+
+export type StartHostedCheckoutResult = { url: string } | { error: string }
+
+/** Branded checkout button flow: same subscription rules as the embedded form, but Stripe hosts the page. */
+export async function startHostedCheckout(productId: string): Promise<StartHostedCheckoutResult> {
+  try {
+    const user = await getSessionUser()
+    if (!user) throw new HttpError(401, 'Sign in to start checkout.')
+    const product = await getProduct(productId)
+    const { customer, remainingDays, idempotencyKey } = await prepareCheckout(user, product.id)
+    const stripe = await getStripe()
+    const requestHeaders = await headers()
+    const host = requestHeaders.get('x-forwarded-host') ?? requestHeaders.get('host')
+    if (!host) throw new HttpError(400, 'Could not determine the site address.')
+    const protocol = requestHeaders.get('x-forwarded-proto') ?? (host.startsWith('localhost') ? 'http' : 'https')
+    const origin = `${protocol}://${host}`
+
+    const session = await stripe.checkout.sessions.create(
+      {
+        mode: 'subscription',
+        line_items: [
+          {
+            price_data: {
+              currency: 'usd',
+              product_data: { name: product.name, description: product.description },
+              unit_amount: product.priceInCents,
+              recurring: { interval: product.interval },
+            },
+            quantity: 1,
+          },
+        ],
+        customer,
+        client_reference_id: user.id,
+        metadata: { userId: user.id, plan: product.id },
+        allowed_payment_method_types: ['card'],
+        payment_method_collection: 'always',
+        subscription_data: {
+          metadata: { userId: user.id, plan: product.id },
+          ...(remainingDays >= 2 ? { trial_period_days: remainingDays } : {}),
+        },
+        success_url: `${origin}/billing?checkout=success`,
+        cancel_url: `${origin}/billing?checkout=cancelled`,
+      },
+      { idempotencyKey },
+    )
+
+    if (!session.url) throw new HttpError(502, 'Stripe did not return a checkout link. Try again.')
+    return { url: session.url }
+  } catch (error) {
+    logCheckoutFailure(error)
+    return { error: checkoutErrorMessage(error) }
+  }
 }
 
 export async function startCheckoutSession(productId: string): Promise<StartCheckoutResult> {

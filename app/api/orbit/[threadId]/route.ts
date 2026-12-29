@@ -1,6 +1,6 @@
 import { FintechError } from '@/lib/fintech/errors'
 import { readJson, requireArenaUser, respond } from '@/lib/fintech/http'
-import { getThreadMessages, heartbeatOrbitLive, postMessage, setOrbitLive } from '@/lib/social/orbit'
+import { getThreadMessages, heartbeatOrbitLive, postMessage, removeThread, setOrbitLive } from '@/lib/social/orbit'
 
 export const dynamic = 'force-dynamic'
 
@@ -11,6 +11,13 @@ export async function GET(request: Request, { params }: Ctx) {
     const user = await requireArenaUser()
     const after = Number(new URL(request.url).searchParams.get('after') ?? 0)
     return getThreadMessages((await params).threadId, user.id, Number.isFinite(after) && after > 0 ? after : 0)
+  })
+}
+
+export async function DELETE(_request: Request, { params }: Ctx) {
+  return respond(async () => {
+    const user = await requireArenaUser()
+    return removeThread((await params).threadId, user.id)
   })
 }
 
