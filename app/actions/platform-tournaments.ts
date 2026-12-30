@@ -8,6 +8,7 @@ import {
   joinPlatformEvent,
   leavePlatformEvent,
   startPlatformEventAsAdmin,
+  voteForGame,
 } from '@/lib/platform-tournaments'
 import { HttpError, requireUser } from '@/lib/session'
 
@@ -39,6 +40,7 @@ export async function createPlatformTournamentAction(
     await createPlatformEvent(user, {
       name: field(formData, 'name'),
       game: field(formData, 'game'),
+      gameOptions: field(formData, 'gameOptions'),
       format: field(formData, 'format'),
       maxPlayers: field(formData, 'maxPlayers'),
       prize: field(formData, 'prize'),
@@ -86,6 +88,17 @@ export async function joinPlatformTournamentAction(
       ok: true,
       message: started ? 'You are in and the bracket is live.' : 'You are registered. The bracket builds when every slot is filled.',
     }
+  } catch (error) {
+    return fail(error)
+  }
+}
+
+export async function voteForGameAction(eventId: string, game: string): Promise<PlatformActionState> {
+  try {
+    const user = await requireUser()
+    await voteForGame(user, eventId, typeof game === 'string' ? game : '')
+    refresh()
+    return { ok: true, message: `Your vote for ${game} is in.` }
   } catch (error) {
     return fail(error)
   }
