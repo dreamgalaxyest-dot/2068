@@ -1,0 +1,773 @@
+/* DreamGalaxyEst trophy room: a dark holographic showroom with pedestals, plaques and floor reflections. */
+.dge-trophy-case {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  min-height: 780px;
+  padding: 30px 20px 24px;
+  color: #eaf8ff;
+  border-radius: 1rem;
+  border: 1px solid rgba(90, 190, 255, .22);
+  background:
+    radial-gradient(ellipse 55% 42% at 78% 34%, rgba(126, 62, 210, .34), transparent 70%),
+    radial-gradient(ellipse 48% 38% at 22% 30%, rgba(32, 128, 210, .28), transparent 70%),
+    radial-gradient(ellipse 70% 50% at 50% 42%, rgba(30, 62, 112, .65), transparent 72%),
+    linear-gradient(180deg, #02060f 0%, #061224 52%, #071a33 62%, #030811 100%);
+  font-family: Arial, Helvetica, sans-serif;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, .6), inset 0 0 120px rgba(4, 12, 30, .8);
+}
+
+/* Star field and faint HUD glass lines over the whole room. */
+.dge-trophy-case::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  opacity: .7;
+  background-image:
+    radial-gradient(1.5px 1.5px at 20% 30%, #c8f2ff 50%, transparent),
+    radial-gradient(1.5px 1.5px at 70% 20%, white 50%, transparent),
+    radial-gradient(1px 1px at 45% 65%, #b3b3ff 50%, transparent),
+    radial-gradient(1px 1px at 85% 55%, white 50%, transparent),
+    radial-gradient(2px 2px at 12% 48%, #8fd8ff 50%, transparent),
+    radial-gradient(1px 1px at 58% 38%, white 50%, transparent);
+  background-size: 260px 210px, 310px 270px, 220px 190px, 290px 240px, 340px 300px, 240px 230px;
+  animation: dge-twinkle 7s ease-in-out infinite alternate;
+}
+
+/* HUD frame with cut corners: reads as a ship observation deck window. */
+.dge-trophy-case::after {
+  content: "";
+  position: absolute;
+  inset: 14px;
+  z-index: 1;
+  pointer-events: none;
+  border: 1px solid rgba(96, 200, 255, .22);
+  clip-path: polygon(
+    34px 0, calc(100% - 34px) 0, 100% 34px, 100% calc(100% - 34px),
+    calc(100% - 34px) 100%, 34px 100%, 0 calc(100% - 34px), 0 34px
+  );
+  box-shadow: inset 0 0 40px rgba(70, 170, 255, .12);
+}
+
+/* Perspective floor with a glowing grid and cyan horizon line. */
+.dge-room-floor {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  bottom: -10%;
+  height: 48%;
+  z-index: 0;
+  pointer-events: none;
+  transform: perspective(560px) rotateX(60deg);
+  transform-origin: top center;
+  background-color: #02060e;
+  background-image:
+    linear-gradient(90deg, transparent 0%, rgba(120, 225, 255, .16) 50%, transparent 100%),
+    repeating-linear-gradient(90deg, rgba(96, 190, 255, .13) 0 1px, transparent 1px 92px),
+    repeating-linear-gradient(0deg, rgba(96, 190, 255, .11) 0 1px, transparent 1px 66px),
+    linear-gradient(180deg, rgba(12, 34, 66, .92) 0%, rgba(4, 12, 26, .96) 45%, #01040a 100%);
+  border-top: 2px solid rgba(130, 232, 255, .6);
+  box-shadow: 0 -18px 60px rgba(64, 176, 255, .3);
+}
+
+/* ---------- Header sign ---------- */
+
+.dge-trophy-header {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  max-width: 760px;
+  margin: 4px auto 0;
+  padding: 14px 48px 16px;
+  background: linear-gradient(180deg, rgba(14, 34, 66, .62), rgba(5, 12, 26, .08));
+  border-top: 1px solid rgba(130, 232, 255, .7);
+  border-bottom: 1px solid rgba(130, 232, 255, .22);
+  clip-path: polygon(0 0, 100% 0, 96% 100%, 4% 100%);
+}
+
+.dge-trophy-header::before,
+.dge-trophy-header::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 150px;
+  height: 10px;
+  margin-top: -5px;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, transparent, rgba(120, 225, 255, .75) 55%, rgba(120, 225, 255, .2)) center / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, rgba(120, 225, 255, .55) 0 2px, transparent 2px 10px) center / 100% 6px no-repeat;
+}
+
+.dge-trophy-header::before {
+  right: 100%;
+  margin-right: 18px;
+}
+
+.dge-trophy-header::after {
+  left: 100%;
+  margin-left: 18px;
+  transform: scaleX(-1);
+}
+
+.dge-brand {
+  font-size: clamp(28px, 4.4vw, 54px);
+  font-weight: 900;
+  letter-spacing: .1em;
+  line-height: 1.05;
+  margin: 0;
+  color: #dff6ff;
+  background: linear-gradient(90deg, #f2fbff 0%, #8fe8ff 34%, #c5b3ff 66%, #f2fbff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 18px rgba(90, 205, 255, .55));
+}
+
+.dge-subtitle-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.dge-subtitle-row h1 {
+  font-size: clamp(12px, 1.7vw, 19px);
+  font-weight: 700;
+  letter-spacing: .28em;
+  margin: 0;
+  color: #d9f4ff;
+  text-shadow: 0 0 14px rgba(85, 215, 255, .55);
+  text-transform: uppercase;
+}
+
+.dge-line {
+  flex: 1 1 40px;
+  max-width: 110px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #6fe0ff, #6fe0ff);
+  box-shadow: 0 0 8px rgba(80, 210, 255, .7);
+}
+
+.dge-line:last-child {
+  transform: scaleX(-1);
+}
+
+.dge-tagline {
+  display: inline-block;
+  margin-top: 9px;
+  color: #8fe8ff;
+  font-size: 10px;
+  letter-spacing: .38em;
+  text-transform: uppercase;
+}
+
+/* ---------- Owner plate ---------- */
+
+.dge-owner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin: 26px auto 8px;
+  text-align: center;
+}
+
+.dge-owner-label {
+  color: #8adfff;
+  font-size: 10px;
+  letter-spacing: .3em;
+  text-transform: uppercase;
+}
+
+.dge-owner-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  max-width: 100%;
+}
+
+.dge-owner-row h2 {
+  margin: 0;
+  font-size: clamp(20px, 2.6vw, 28px);
+  font-weight: 900;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: #f2fcff;
+  text-shadow: 0 0 18px rgba(85, 205, 255, .6);
+  overflow-wrap: anywhere;
+}
+
+.dge-owner-chip {
+  color: #7fe6ff;
+  font-size: 13px;
+  text-shadow: 0 0 10px #55dfff;
+}
+
+.dge-owner-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(110, 220, 255, .45);
+  background: rgba(10, 30, 58, .6);
+  color: #9fe9ff;
+  font-size: 10px;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+  box-shadow: inset 0 0 12px rgba(70, 180, 255, .2);
+}
+
+/* ---------- Gallery of exhibits ---------- */
+
+.dge-award-gallery {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 26px 14px;
+  width: 100%;
+  max-width: 1120px;
+  margin: auto auto 0;
+  padding-top: 24px;
+  padding-bottom: 108px;
+}
+
+.dge-exhibit {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 0 1 216px;
+  min-width: 0;
+  max-width: 240px;
+  /* Mirror the whole exhibit on the glossy floor. */
+  -webkit-box-reflect: below 12px linear-gradient(transparent 58%, rgba(160, 232, 255, .2) 84%, transparent 96%);
+}
+
+.dge-spot {
+  position: absolute;
+  left: 50%;
+  bottom: 46%;
+  width: 190%;
+  height: 430px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  z-index: 0;
+  background: linear-gradient(to bottom, rgba(120, 210, 255, 0), rgba(110, 205, 255, .16));
+  clip-path: polygon(43% 0, 57% 0, 100% 100%, 0 100%);
+  filter: blur(8px);
+}
+
+.dge-stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.dge-awards-row {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0 8px;
+  margin-bottom: -8px;
+}
+
+.dge-award {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  flex: 1 1 0;
+  max-width: 190px;
+}
+
+.dge-artwork {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  height: 196px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+.dge-artwork img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 0 16px #68dfff);
+}
+
+/* Taller MVP display in the center, like the reference room. */
+.dge-exhibit.mvp {
+  flex-basis: 248px;
+  max-width: 272px;
+  z-index: 3;
+}
+
+.dge-exhibit.mvp .dge-artwork {
+  height: 248px;
+}
+
+/* 3D pedestal */
+
+.dge-pedestal {
+  position: relative;
+  z-index: 1;
+  width: min(100%, 210px);
+  height: 64px;
+}
+
+.dge-pedestal-top {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 30px;
+  clip-path: polygon(13% 0, 87% 0, 100% 50%, 87% 100%, 13% 100%, 0 50%);
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(125, 232, 255, .34), transparent 62%),
+    linear-gradient(180deg, #2a4672 0%, #12233f 55%, #081121 100%);
+}
+
+.dge-pedestal-top::after {
+  content: "";
+  position: absolute;
+  inset: 5px 14px;
+  clip-path: polygon(13% 0, 87% 0, 100% 50%, 87% 100%, 13% 100%, 0 50%);
+  border: 1px solid rgba(130, 232, 255, .4);
+  background: linear-gradient(180deg, rgba(90, 195, 255, .18), rgba(4, 10, 22, .1));
+}
+
+.dge-pedestal-front {
+  position: absolute;
+  left: 5%;
+  right: 5%;
+  top: 27px;
+  bottom: 0;
+  clip-path: polygon(0 0, 100% 0, 92% 100%, 8% 100%);
+  background:
+    linear-gradient(90deg, rgba(120, 225, 255, .16) 0, transparent 6%, transparent 94%, rgba(120, 225, 255, .16) 100%),
+    linear-gradient(180deg, #16304f 0%, #0a1930 55%, #040b17 100%);
+}
+
+.dge-pedestal-glow {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  bottom: 0;
+  height: 4px;
+  background: linear-gradient(90deg, transparent, #8ceaff 18%, #ffffff 50%, #8ceaff 82%, transparent);
+  box-shadow: 0 0 16px 2px rgba(85, 210, 255, .85);
+}
+
+.dge-pedestal::after {
+  content: "";
+  position: absolute;
+  left: -14%;
+  right: -14%;
+  bottom: -12px;
+  height: 26px;
+  z-index: -1;
+  background: radial-gradient(ellipse at 50% 40%, rgba(80, 200, 255, .5), transparent 70%);
+  filter: blur(7px);
+}
+
+/* Name plaque on the floor */
+
+.dge-plaque {
+  position: relative;
+  margin-top: 16px;
+  min-width: 156px;
+  max-width: 100%;
+  padding: 9px 14px 10px;
+  text-align: center;
+  border: 1px solid rgba(110, 220, 255, .85);
+  border-radius: 6px;
+  background:
+    linear-gradient(180deg, rgba(16, 44, 80, .92), rgba(5, 16, 34, .94));
+  box-shadow:
+    0 0 16px rgba(70, 190, 255, .55),
+    inset 0 0 16px rgba(70, 170, 255, .28);
+}
+
+.dge-plaque::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  border: 1px solid rgba(130, 225, 255, .22);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+.dge-plaque-title {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: #eaf8ff;
+  text-shadow: 0 0 10px rgba(85, 215, 255, .65);
+  overflow-wrap: anywhere;
+}
+
+.dge-plaque-meta {
+  margin: 4px 0 0;
+  font-size: 8.5px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: #7fe3ff;
+  overflow-wrap: anywhere;
+}
+
+.dge-plaque-desc {
+  margin: 5px 0 0;
+  font-size: 9px;
+  line-height: 1.45;
+  color: #9cc2dc;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------- Trophy artwork ---------- */
+
+.dge-cup-art {
+  width: 100%;
+  max-width: 178px;
+  filter: drop-shadow(0 0 14px rgba(150, 215, 255, .75));
+}
+
+.dge-cup-art svg {
+  display: block;
+  width: 100%;
+}
+
+.dge-galaxy-core {
+  filter: drop-shadow(0 0 8px #bba9ff);
+}
+
+.dge-ring-art {
+  position: relative;
+  width: 118px;
+  height: 118px;
+  margin-bottom: 2px;
+  border: 17px ridge #b3c0dd;
+  border-radius: 50%;
+  transform: rotate(-25deg);
+  background: radial-gradient(circle, #1c3163 0%, #101c3d 55%, #060b1c 100%);
+  box-shadow: 0 0 22px #9dbbff, inset 0 0 14px rgba(0, 0, 0, .7);
+}
+
+.dge-ring-art::after {
+  content: "";
+  position: absolute;
+  left: 24px;
+  top: 31px;
+  width: 28px;
+  height: 16px;
+  border-radius: 50%;
+  transform: rotate(25deg);
+  background: radial-gradient(ellipse, #ffffff 0%, #a48bff 45%, transparent 72%);
+  box-shadow: 0 0 10px #9c86ff;
+}
+
+.dge-ring-stone {
+  position: absolute;
+  top: -18px;
+  left: 31px;
+  width: 35px;
+  height: 35px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 24px;
+  border: 3px solid silver;
+  border-radius: 50%;
+  background: #7864d8;
+  box-shadow: 0 0 15px #a9cfff;
+}
+
+.dge-crystal-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 136px;
+  height: 100%;
+  min-height: 190px;
+}
+
+.dge-crystal-shape {
+  display: grid;
+  place-items: center;
+  width: 82px;
+  height: 172px;
+  font-size: 44px;
+  color: white;
+  background: linear-gradient(135deg, #e7ffff 0%, #6f96ff 38%, #c095ff 64%, #57e0ff 100%);
+  clip-path: polygon(50% 0, 100% 28%, 75% 85%, 50% 100%, 25% 85%, 0 28%);
+  filter: drop-shadow(0 0 18px #69eaff);
+  text-shadow: 0 0 14px #ffffff;
+}
+
+.dge-crystal-orbit {
+  position: absolute;
+  left: 50%;
+  top: 42%;
+  width: 150px;
+  height: 54px;
+  margin: -27px 0 0 -75px;
+  border: 4px solid #7deaff;
+  border-radius: 50%;
+  transform: rotate(-15deg);
+  box-shadow: 0 0 16px #66eaff, inset 0 0 8px rgba(120, 230, 255, .5);
+}
+
+.dge-wing-art {
+  width: 100%;
+  max-width: 158px;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  filter: drop-shadow(0 0 16px rgba(110, 210, 255, .7));
+}
+
+.dge-wing-art svg {
+  display: block;
+  width: 100%;
+}
+
+.dge-slab {
+  position: relative;
+  width: 92px;
+  height: 136px;
+  padding: 12px 6px 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  text-align: center;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, .5);
+  transform: rotate(-3deg);
+  box-shadow: 0 8px 16px rgba(0, 0, 0, .5), inset 0 0 0 2px rgba(255, 255, 255, .22);
+}
+
+.dge-slab.silver {
+  color: #f4f8ff;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, .55), transparent 40%),
+    linear-gradient(150deg, #e6edf8 0%, #8d9bb4 38%, #5c6a85 62%, #d5dfef 100%);
+}
+
+.dge-slab.gold {
+  color: #fff6cf;
+  background:
+    linear-gradient(135deg, rgba(255, 255, 255, .6), transparent 40%),
+    linear-gradient(150deg, #fff1ae 0%, #c99a3a 38%, #8e6620 62%, #ffe79c 100%);
+  transform: rotate(4deg);
+}
+
+.dge-slab-crest {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: -1px;
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, .35);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .45);
+}
+
+.dge-slab-brand {
+  font-size: 6.5px;
+  font-weight: 800;
+  letter-spacing: .1em;
+}
+
+.dge-slab-tier {
+  font-size: 6.5px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  opacity: .92;
+}
+
+.dge-slab-wins {
+  font-size: 7px;
+  font-weight: 800;
+  letter-spacing: .08em;
+  opacity: .85;
+}
+
+/* ---------- Empty case ---------- */
+
+.dge-empty-case {
+  position: relative;
+  z-index: 2;
+  max-width: 560px;
+  margin: auto auto 64px;
+  padding: 32px 24px;
+  text-align: center;
+  color: #b7d9ef;
+  border: 1px solid rgba(110, 220, 255, .35);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(12, 32, 60, .72), rgba(4, 12, 26, .72));
+  box-shadow: inset 0 0 30px rgba(70, 180, 255, .16), 0 0 30px rgba(50, 150, 255, .14);
+}
+
+.dge-empty-case span {
+  display: inline-block;
+  font-size: 46px;
+  color: #8beaff;
+  text-shadow: 0 0 22px #4cd4ff;
+}
+
+.dge-empty-case h2 {
+  margin: 12px 0 8px;
+  font-size: 20px;
+  letter-spacing: .18em;
+  color: #eaf8ff;
+  text-shadow: 0 0 14px rgba(85, 215, 255, .5);
+}
+
+.dge-empty-case p {
+  margin: 0 auto;
+  max-width: 420px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.dge-trophy-footer {
+  position: relative;
+  z-index: 2;
+  padding-top: 10px;
+  text-align: center;
+  font-size: 10px;
+  letter-spacing: .3em;
+  color: #7fdfff;
+  text-shadow: 0 0 10px rgba(85, 215, 255, .4);
+}
+
+@keyframes dge-twinkle {
+  from { opacity: .5; }
+  to { opacity: .85; }
+}
+
+@media (max-width: 900px) {
+  .dge-trophy-header::before,
+  .dge-trophy-header::after {
+    display: none;
+  }
+
+  .dge-award-gallery {
+    gap: 22px 10px;
+  }
+
+  .dge-exhibit {
+    flex-basis: 200px;
+    -webkit-box-reflect: none;
+  }
+
+  .dge-exhibit.mvp {
+    flex-basis: 220px;
+  }
+
+  .dge-exhibit.mvp .dge-artwork {
+    height: 220px;
+  }
+}
+
+@media (max-width: 600px) {
+  .dge-trophy-case {
+    min-height: 0;
+    padding: 18px 10px 18px;
+    border-radius: .75rem;
+  }
+
+  .dge-trophy-case::after {
+    inset: 8px;
+  }
+
+  .dge-trophy-header {
+    padding: 12px 16px 14px;
+  }
+
+  .dge-award-gallery {
+    flex-wrap: wrap;
+    gap: 22px 8px;
+    margin-bottom: 0;
+    padding-top: 20px;
+    padding-bottom: 8px;
+  }
+
+  .dge-empty-case {
+    margin-bottom: 24px;
+  }
+
+  .dge-exhibit,
+  .dge-exhibit.mvp {
+    flex: 1 1 42%;
+    max-width: 190px;
+  }
+
+  .dge-artwork,
+  .dge-exhibit.mvp .dge-artwork {
+    height: 150px;
+  }
+
+  .dge-crystal-art {
+    min-height: 0;
+    height: 100%;
+    transform: scale(.8);
+  }
+
+  .dge-ring-art {
+    transform: rotate(-25deg) scale(.82);
+    margin-bottom: -8px;
+  }
+
+  .dge-pedestal {
+    height: 50px;
+    width: min(100%, 160px);
+  }
+
+  .dge-plaque {
+    min-width: 0;
+    width: 96%;
+    padding: 7px 8px 8px;
+  }
+
+  .dge-plaque-desc {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dge-trophy-case::before {
+    animation: none;
+  }
+}
