@@ -4,9 +4,11 @@ import { useActionState, useState, useTransition } from 'react'
 import {
   joinPlatformTournamentAction,
   leavePlatformTournamentAction,
+  voteForGameAction,
   type PlatformActionState,
 } from '@/app/actions/platform-tournaments'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 type Props = {
   eventId: string
@@ -15,12 +17,105 @@ type Props = {
   entrantNames: string[]
   joined: boolean
   signedIn: boolean
+  gameOptions: string[]
+  tally: Record<string, number>
+  myVote: string | null
+}
+
+function GameVote({
+  eventId,
+  options,
+  tally,
+  myVote,
+  canVote,
+}: {
+  eventId: string
+  options: string[]
+  tally: Record<string, number>
+  myVote: string | null
+  canVote: boolean
+}) {
+  const [voting, startVote] = useTransition()
+  const [optimistic, setOptimistic] = useState<string | null>(null)
+  const [result, setResult] = useState<PlatformActionState>({})
+  const chosen = optimistic ?? myVote
+  const total = options.reduce((sum, game) => sum + (tally[game] ?? 0), 0)
+
+  function vote(game: string) {
+    setOptimistic(game)
+    startVote(async () => {
+      const next = await voteForGameAction(eventId, game)
+      setResult(next)
+      if (next.error) setOptimistic(null)
+    })
+  }
+
+  return (
+    <fieldset className="flex flex-col gap-2" disabled={voting}>
+      <legend className="text-sm font-semibold">Vote on the game</legend>
+      <p className="text-xs text-muted-foreground">
+        {canVote
+          ? 'Pick the game you want to play. You can change your vote until the tournament starts.'
+          : 'Register for a slot to vote. The most voted game is locked in when the tournament starts.'}
+      </p>
+      <ul className="flex flex-col gap-2">
+        {options.map((game) => {
+          const switched = optimistic !== null && optimistic !== myVote
+          const count = Math.max(
+            0,
+            (tally[game] ?? 0) + (switched ? (optimistic === game ? 1 : 0) - (myVote === game ? 1 : 0) : 0),
+          )
+          const share = total > 0 ? Math.round((count / total) * 100) : 0
+          const selected = chosen === game
+          return (
+            <li key={game}>
+              <button
+                type="button"
+                disabled={!canVote}
+                aria-pressed={selected}
+                onClick={() => vote(game)}
+                className={cn(
+                  'relative flex w-full items-center justify-between gap-3 overflow-hidden rounded-lg border px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:cursor-not-allowed',
+                  selected ? 'border-primary bg-primary/10' : 'border-border bg-secondary/60 enabled:hover:bg-secondary',
+                )}
+              >
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-y-0 left-0 bg-primary/15 transition-[width]"
+                  style={{ width: `${share}%` }}
+                />
+                <span className="relative">{game}</span>
+                <span className="relative text-xs text-muted-foreground">
+                  {count} {count === 1 ? 'vote' : 'votes'}
+                  {selected ? ' · your pick' : ''}
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      <p role="status" className="text-sm">
+        {result.error ? <span className="text-destructive">{result.error}</span> : null}
+        {result.ok ? <span className="text-success">{result.message}</span> : null}
+      </p>
+    </fieldset>
+  )
 }
 
 const field =
   'w-full rounded-lg border border-input bg-secondary/60 px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none'
 
-export function PlatformTournamentRegister({ eventId, format, maxPlayers, entrantNames, joined, signedIn }: Props) {
+export function PlatformTournamentRegister({
+  eventId,
+  format,
+  maxPlayers,
+  entrantNames,
+  joined,
+  signedIn,
+  gameOptions,
+  tally,
+  myVote,
+}: Props) {
   const [state, action, pending] = useActionState<PlatformActionState, FormData>(
     joinPlatformTournamentAction.bind(null, eventId),
     {},
@@ -46,6 +141,10 @@ export function PlatformTournamentRegister({ eventId, format, maxPlayers, entran
             </li>
           ))}
         </ul>
+      ) : null}
+
+      {gameOptions.length > 0 ? (
+        <GameVote eventId={eventId} options={gameOptions} tally={tally} myVote={myVote} canVote={signedIn && joined} />
       ) : null}
 
       {!signedIn ? (

@@ -8,7 +8,7 @@ import { TournamentStartForm } from '@/components/tournament-start-form'
 import { getBracketWithFallback } from '@/lib/bracket'
 import { PlatformTournamentRegister } from '@/components/platform-tournament-register'
 import { listEvents } from '@/lib/events'
-import { listEntrants } from '@/lib/platform-tournaments'
+import { getGameVotes, listEntrants } from '@/lib/platform-tournaments'
 import { getViewer } from '@/lib/viewer'
 
 export const metadata: Metadata = { title: 'Tournaments' }
@@ -25,6 +25,13 @@ export default async function TournamentsPage({ searchParams }: Props) {
     selected?.platformHosted && selected.status === 'registering'
       ? await listEntrants(selected.id).catch(() => [])
       : []
+  const votes = selected
+    ? await getGameVotes(
+        selected.id,
+        selected.gameOptions,
+        entrants.map((e) => e.userId),
+      ).catch(() => ({ tally: {}, ownVotes: {} as Record<string, string> }))
+    : { tally: {}, ownVotes: {} as Record<string, string> }
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
@@ -60,6 +67,9 @@ export default async function TournamentsPage({ searchParams }: Props) {
             entrantNames={entrants.map((e) => e.name)}
             joined={entrants.some((e) => e.userId === viewer?.userId)}
             signedIn={Boolean(viewer)}
+            gameOptions={selected.gameOptions}
+            tally={votes.tally}
+            myVote={viewer ? (votes.ownVotes[viewer.userId] ?? null) : null}
           />
         </Panel>
       ) : null}

@@ -18,8 +18,64 @@ function entrants() {
   return store().collection('eventEntrants')
 }
 
+function votes() {
+  return store().collection('eventVotes')
+}
+
 function requireStore() {
   if (!isStoreConfigured()) throw new HttpError(503, 'The database is not configured yet.')
+}
+
+/** Shown as the game until the vote is settled when the event starts. */
+export const GAME_VOTE_PLACEHOLDER = 'Players vote'
+const MIN_GAME_OPTIONS = 2
+const MAX_GAME_OPTIONS = 6
+
+/** Splits a list typed one per line or comma separated into 2-6 unique game names, or none when left blank. */
+export function parseGameOptions(raw: unknown): string[] {
+  const text = typeof raw === 'string' ? raw : ''
+  const seen = new Set<string>()
+  const options: string[] = []
+  for (const part of text.split(/[\n,]/)) {
+    const game = part.trim()
+    if (!game) continue
+    if (game.length > 40) throw new HttpError(400, 'Each game name must be 40 characters or fewer.')
+    if (seen.has(game.toLowerCase())) continue
+    seen.add(game.toLowerCase())
+    options.push(game)
+  }
+  if (options.length === 0) return []
+  if (options.length < MIN_GAME_OPTIONS || options.length > MAX_GAME_OPTIONS) {
+    throw new HttpError(400, `Offer between ${MIN_GAME_OPTIONS} and ${MAX_GAME_OPTIONS} games to vote on.`)
+  }
+  return options
+}
+
+/** One tally per option, counting only votes from players who are still registered. */
+export async function getGameVotes(
+  eventId: string,
+  options: string[],
+  entrantIds: string[],
+): Promise<{ tally: Record<string, number>; ownVotes: Record<string, string> }> {
+  const tally: Record<string, number> = Object.fromEntries(options.map((o) => [o, 0]))
+  const ownVotes: Record<string, string> = {}
+  if (!isStoreConfigured() || options.length === 0) return { tally, ownVotes }
+  const registered = new Set(entrantIds)
+  const snap = await votes().where('eventId', '==', eventId).get()
+  for (const d of snap.docs) {
+    const data = d.data()
+    const userId = String(data.userId ?? '')
+    const game = String(data.game ?? '')
+    if (!registered.has(userId) || !(game in tally)) continue
+    tally[game] += 1
+    ownVotes[userId] = game
+  }
+  return { tally, ownVotes }
+}
+
+async function deleteVotes(eventId: string) {
+  const snap = await votes().where('eventId', '==', eventId).get()
+  await Promise.all(snap.docs.map((d) => d.ref.delete()))
 }
 
 export async function listEntrants(eventId: string): Promise<Entrant[]> {
@@ -48,7 +104,12 @@ async function requirePlatformEvent(eventId: string): Promise<TournamentEvent> {
 export async function createPlatformEvent(actor: SessionUser, raw: Record<string, unknown>): Promise<string> {
   requireStore()
   await requireStaffRole(actor, 'super')
-  const input = validateEventInput({ ...raw, status: 'registering' })
+  const gameOptions = parseGameOptions(raw.gameOptions)
+  const input = validateEventInput({
+    ...raw,
+    game: gameOptions.length > 0 ? GAME_VOTE_PLACEHOLDER : raw.game,
+    status: 'registering',
+  })
   if (!(PLATFORM_BRACKET_SIZES as readonly number[]).includes(input.maxPlayers)) {
     throw new HttpError(400, 'Choose 2, 4, 8 or 16 slots so the bracket fills evenly.')
   }
@@ -63,9 +124,15 @@ export async function createPlatformEvent(actor: SessionUser, raw: Record<string
       ownerId: actor.id,
       ownerName: '2068',
       platformHosted: true,
+      gameOptions,
       createdAt: new Date(),
     })
-  await logAudit(actor, 'platform_tournament.create', { eventId: ref.id, name: input.name, slots: input.maxPlayers })
+  await logAudit(actor, 'platform_tournament.create', {
+    eventId: ref.id,
+    name: input.name,
+    slots: input.maxPlayers,
+    gameOptions,
+  })
   return ref.id
 }
 
@@ -85,7 +152,21 @@ async function startEvent(event: TournamentEvent): Promise<void> {
   } catch (error) {
     if (!(error instanceof HttpError && error.status === 409)) throw error
   }
-  await store().collection('events').doc(event.id).update({ status: 'live', updatedAt: new Date() })
+  const update: Record<string, unknown> = { status: 'live', updatedAt: new Date() }
+  if (event.gameOptions.length > 0) update.game = await pickWinningGame(event, list)
+  await store().collection('events').doc(event.id).update(update)
+}
+
+/** The most voted game wins. Ties, and an event nobody voted in, are settled at random. */
+async function pickWinningGame(event: TournamentEvent, list: Entrant[]): Promise<string> {
+  const { tally } = await getGameVotes(
+    event.id,
+    event.gameOptions,
+    list.map((e) => e.userId),
+  )
+  const top = Math.max(...Object.values(tally))
+  const leaders = event.gameOptions.filter((game) => tally[game] === top)
+  return leaders[Math.floor(Math.random() * leaders.length)]
 }
 
 export async function startPlatformEventAsAdmin(actor: SessionUser, eventId: string): Promise<void> {
@@ -108,6 +189,7 @@ export async function cancelPlatformEvent(actor: SessionUser, eventId: string): 
   }
   const list = await entrants().where('eventId', '==', eventId).get()
   await Promise.all(list.docs.map((d) => d.ref.delete()))
+  await deleteVotes(eventId)
   await store().collection('events').doc(eventId).delete()
   await logAudit(actor, 'platform_tournament.cancel', { eventId, name: event.name })
 }
@@ -167,4 +249,19 @@ export async function leavePlatformEvent(user: SessionUser, eventId: string): Pr
   const event = await requirePlatformEvent(eventId)
   if (event.status !== 'registering') throw new HttpError(409, 'The bracket is already set, so you cannot leave now.')
   await entrants().doc(`${eventId}_${user.id}`).delete()
+  await votes().doc(`${eventId}_${user.id}`).delete()
+}
+
+/** A registered player picks the game they want. They can change it until the event starts. */
+export async function voteForGame(user: SessionUser, eventId: string, game: string): Promise<void> {
+  requireStore()
+  const event = await requirePlatformEvent(eventId)
+  if (event.gameOptions.length === 0) throw new HttpError(400, 'The game for this tournament is already set.')
+  if (event.status !== 'registering') throw new HttpError(409, 'Voting is closed for this tournament.')
+  if (!event.gameOptions.includes(game)) throw new HttpError(400, 'Choose one of the listed games.')
+  const current = await listEntrants(eventId)
+  if (!current.some((e) => e.userId === user.id)) {
+    throw new HttpError(403, 'Register for the tournament to vote on the game.')
+  }
+  await votes().doc(`${eventId}_${user.id}`).set({ eventId, userId: user.id, game, votedAt: new Date() })
 }
