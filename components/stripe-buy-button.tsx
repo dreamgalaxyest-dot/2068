@@ -1,3 +1,4 @@
+import { PaymentLinkButton } from '@/components/payment-link-button'
 import { cn } from '@/lib/utils'
 
 export const BUY_BUTTONS = {
@@ -5,11 +6,6 @@ export const BUY_BUTTONS = {
   annual: 'buy_btn_1UqMPxKDcRBB7ZFwiM4Ry1hP',
   cloutbucks: 'buy_btn_1UqMS9KDcRBB7ZFweI4ez4NJ',
 } as const
-
-/** A publishable key is safe in the browser; the hero key is preferred, with the legacy key as a fallback. */
-function publishableKey() {
-  return process.env.NEXT_PUBLIC_HERO_2068_STRIPE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || ''
-}
 
 function ControllerGlyphs() {
   return (
@@ -22,25 +18,14 @@ function ControllerGlyphs() {
   )
 }
 
-export function StripeBuyButton({ buyButtonId }: { buyButtonId: string }) {
-  const key = publishableKey()
-  if (!key) {
-    return (
-      <p role="alert" className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
-        Checkout is not available yet. The Stripe publishable key is missing.
-      </p>
-    )
-  }
-  return <stripe-buy-button buy-button-id={buyButtonId} publishable-key={key} />
-}
-
-/** Controller-styled frame around a Stripe Buy Button. */
+/** Controller-styled card whose custom button sits in front of a live Stripe Buy Button. */
 export function PassCard({
   eyebrow,
   title,
   price,
   detail,
   buyButtonId,
+  buttonLabel,
   featured,
   className,
 }: {
@@ -49,6 +34,7 @@ export function PassCard({
   price: string
   detail: string
   buyButtonId: string
+  buttonLabel: string
   featured?: boolean
   className?: string
 }) {
@@ -65,9 +51,7 @@ export function PassCard({
         <p className="font-display text-4xl font-bold tabular-nums">{price}</p>
         <p className="mt-1 text-sm text-pretty text-muted-foreground">{detail}</p>
       </div>
-      <div className="mt-auto rounded-2xl border border-white/5 bg-black/40 p-3 shadow-[inset_0_2px_10px_rgb(0_0_0/0.6)]">
-        <StripeBuyButton buyButtonId={buyButtonId} />
-      </div>
+      <PaymentLinkButton className="mt-auto" buyButtonId={buyButtonId} label={buttonLabel} price={price} />
     </article>
   )
 }
@@ -81,6 +65,7 @@ export function PlatformPasses() {
         price="$30"
         detail="Full competitive access for 30 days. Flexible and easy to renew."
         buyButtonId={BUY_BUTTONS.thirtyDay}
+        buttonLabel="Get 30-day pass"
       />
       <PassCard
         eyebrow="Best value"
@@ -88,6 +73,7 @@ export function PlatformPasses() {
         price="$100"
         detail="A full year of competitive access at the lowest price per month."
         buyButtonId={BUY_BUTTONS.annual}
+        buttonLabel="Get annual pass"
         featured
       />
     </div>
@@ -102,6 +88,7 @@ export function CloutBucksPurchase() {
       price="$100"
       detail="Add 1,000 CloutBucks to your wallet. Use them across Clout Books and Bragging Rights."
       buyButtonId={BUY_BUTTONS.cloutbucks}
+      buttonLabel="Add CloutBucks"
       className="max-w-md"
     />
   )

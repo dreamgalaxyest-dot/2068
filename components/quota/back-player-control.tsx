@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Loader2, Star } from 'lucide-react'
 import { refreshQuota } from '@/hooks/use-quota'
 
-const dollars = (cents: number) => `$${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)}`
+const dollars = (cents: number) => `${(cents / 100).toFixed(cents % 100 === 0 ? 0 : 2)} CB`
 
 /**
  * Backs a player. The amount starts at the player's tier minimum and cannot be submitted below it; the
@@ -68,7 +68,7 @@ export function BackPlayerControl({
       <div className="flex items-end gap-2">
         <div className="flex flex-1 flex-col gap-1">
           <label htmlFor={id} className="text-xs font-semibold text-zinc-200">
-            Amount (USD)
+            Amount (CloutBucks)
           </label>
           <input
             id={id}

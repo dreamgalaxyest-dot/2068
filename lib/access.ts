@@ -19,8 +19,11 @@ export async function freeMonthEndFor(userId: string): Promise<string | null> {
 
 async function hasPaidMembership(userId: string): Promise<boolean> {
   if (!isStoreConfigured()) return false
-  const status = (await store().collection('subscriptions').doc(userId).get()).data()?.status
-  return status === 'active' || status === 'trialing'
+  const data = (await store().collection('subscriptions').doc(userId).get()).data()
+  if (data?.status !== 'active' && data?.status !== 'trialing') return false
+  // CloutBucks passes are fixed-length, so an expired end date means the pass has lapsed.
+  const end = (data.currentPeriodEnd as { toDate?: () => Date } | null)?.toDate?.()
+  return Boolean(end && end.getTime() > Date.now())
 }
 
 export async function isFanMode(userId: string): Promise<boolean> {
@@ -52,8 +55,8 @@ export async function getAccess(user: SessionUser): Promise<Access> {
   return { allowed: false, reason: 'lapsed', freeMonthEndsAt }
 }
 
-export const MEMBERSHIP_REQUIRED_MESSAGE = 'Your free month has ended. Subscribe on the Billing page to keep playing.'
-export const FAN_MODE_MESSAGE = 'You are in Fan Mode. Activate a membership on the Billing page to compete.'
+export const MEMBERSHIP_REQUIRED_MESSAGE = 'Your free month has ended. Get a DG Platform Pass with CloutBucks on the Membership page to keep playing.'
+export const FAN_MODE_MESSAGE = 'You are in Fan Mode. Get a DG Platform Pass with CloutBucks on the Membership page to compete.'
 
 export type Membership = {
   membershipStatus: MembershipStatus

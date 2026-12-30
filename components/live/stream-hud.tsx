@@ -65,14 +65,6 @@ export function BackerProgress({ backers, goal }: { backers: number; goal: numbe
 }
 
 type Msg = { id: number; user: string; text: string }
-const SEED = [
-  ['Mika', 'that flick was insane'],
-  ['Jo', 'backing this run'],
-  ['Dee', 'CloutBook sent'],
-  ['Ravi', 'GG next round'],
-  ['Ana', 'SR climbing fast'],
-]
-
 const CHAT_HISTORY = 60
 
 /**
@@ -81,19 +73,10 @@ const CHAT_HISTORY = 60
  * to the bottom) starts following new messages again.
  */
 export function ChatFeed({ extra, onUserClick }: { extra: Msg[]; onUserClick?: (user: string) => void }) {
-  const [seeded, setSeeded] = useState<Msg[]>([])
   const [holding, setHolding] = useState(false)
   const [scrolledUp, setScrolledUp] = useState(false)
-  const n = useRef(0)
   const listRef = useRef<HTMLUListElement>(null)
-  useEffect(() => {
-    const t = setInterval(() => {
-      const [user, text] = SEED[n.current % SEED.length]
-      setSeeded((m) => [...m.slice(-(CHAT_HISTORY - 1)), { id: n.current++, user, text }])
-    }, 1800)
-    return () => clearInterval(t)
-  }, [])
-  const all = [...seeded, ...extra].sort((a, b) => a.id - b.id).slice(-CHAT_HISTORY)
+  const all = [...extra].sort((a, b) => a.id - b.id).slice(-CHAT_HISTORY)
   const paused = holding || scrolledUp
 
   const latestId = all[all.length - 1]?.id

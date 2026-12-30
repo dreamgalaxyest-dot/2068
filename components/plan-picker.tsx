@@ -1,9 +1,6 @@
 'use client'
 
-import { useState } from 'react'
-import { useRouter } from 'next/navigation'
-import Checkout from '@/app/components/checkout'
-import { Button } from '@/components/ui/button'
+import { CheckoutButton } from '@/components/checkout-button'
 import { cn } from '@/lib/utils'
 
 const OPTIONS = [
@@ -11,32 +8,7 @@ const OPTIONS = [
   { id: 'yearly', label: 'Yearly', price: '$100', unit: '/ year', note: 'Save $260 versus monthly' },
 ] as const
 
-type PlanId = (typeof OPTIONS)[number]['id']
-
 export function PlanPicker({ freeMonthActive }: { freeMonthActive: boolean }) {
-  const router = useRouter()
-  const [planId, setPlanId] = useState<PlanId | null>(null)
-
-  if (planId) {
-    return (
-      <div className="flex flex-col gap-3">
-        <div className="rounded-xl bg-white p-2">
-          <Checkout key={planId} productId={planId} />
-        </div>
-        <Button
-          variant="outline"
-          onClick={() => {
-            setPlanId(null)
-            router.refresh()
-          }}
-          className="self-start px-4"
-        >
-          Choose a different plan
-        </Button>
-      </div>
-    )
-  }
-
   return (
     <div className="flex flex-col gap-4">
       <div className="grid gap-4 sm:grid-cols-2">
@@ -49,9 +21,10 @@ export function PlanPicker({ freeMonthActive }: { freeMonthActive: boolean }) {
               </p>
               <p className="mt-1 text-xs text-muted-foreground">{o.note}</p>
             </div>
-            <button type="button" onClick={() => setPlanId(o.id)} className="ps-btn text-center">
-              {freeMonthActive ? 'Subscribe, first charge after free month' : 'Subscribe'}
-            </button>
+            <CheckoutButton
+              target={{ kind: 'plan', planId: o.id }}
+              label={freeMonthActive ? 'Subscribe, pay after free month' : 'Subscribe'}
+            />
           </div>
         ))}
       </div>

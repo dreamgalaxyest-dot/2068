@@ -1,5 +1,5 @@
 import { pool } from '@/lib/db'
-import { getSessionUser } from '@/lib/session'
+import { getSessionUser, isAdmin } from '@/lib/session'
 import { FintechError } from '@/lib/fintech/errors'
 import { respond } from '@/lib/fintech/http'
 
@@ -29,11 +29,15 @@ export async function GET(request: Request) {
     const where: string[] = []
 
     const user = await getSessionUser()
+    if (!user) throw new FintechError(401, 'Sign in required.', 'unauthenticated')
+    const admin = isAdmin(user)
     const wantsMine = searchParams.get('mine') === '1' || userIdParam !== null
-    if (wantsMine) {
-      if (!user) throw new FintechError(401, 'Sign in required.', 'unauthenticated')
-      if (userIdParam && userIdParam !== user.id) throw new FintechError(403, 'You can only view your own tickets.', 'forbidden')
-      values.push(user.id)
+    if (userIdParam && userIdParam !== user.id && !admin) {
+      throw new FintechError(403, 'You can only view your own tickets.', 'forbidden')
+    }
+    // Tickets are visible only to the players on them, plus admins who see every ticket.
+    if (wantsMine || !admin) {
+      values.push(userIdParam ?? user.id)
       where.push(`(t.player1_id = $${values.length} OR t.player2_id = $${values.length})`)
     }
     if (status === 'open') {
@@ -118,7 +122,7 @@ export async function GET(request: Request) {
       SELECT * FROM rows ORDER BY created_at DESC NULLS LAST LIMIT 100`
     try {
       const { rows } = await pool.query(sql, values)
-      return { tickets: rows }
+      return { tickets: rows, isAdmin: admin }
     } catch (error) {
       console.error('[match-tickets] board query failed', error)
       throw error

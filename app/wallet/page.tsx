@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { Coins, Wallet } from 'lucide-react'
 import { PageHeader, Panel } from '@/components/panel'
-import CloutBucksEconomyHub from '@/components/wallet/CloutBucksEconomyHub'
 import { CloutBucksPurchase } from '@/components/stripe-buy-button'
+import CloutBucksEconomyHub from '@/components/wallet/CloutBucksEconomyHub'
 import { getWalletView } from '@/lib/arena/wallet-view'
 import { pool } from '@/lib/db'
 import { getSessionUser } from '@/lib/session'
@@ -18,6 +18,7 @@ const KIND_LABEL: Record<string, string> = {
   wager_win: 'Wager won',
   gift_sent: 'Gift sent',
   gift_received: 'Gift received',
+  pass_purchase: 'DG Platform Pass',
 }
 
 async function ledger(userId: string) {

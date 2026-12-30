@@ -8,8 +8,8 @@ type BrandMarkProps = {
   decorative?: boolean
 }
 
-// The source logo is a 1408x768 banner with the circular badge centered at ~76% of its height.
-// object-cover fills the square by height, then scale-[1.32] zooms the badge to the element's edge.
+// The source logo is a 2698x1472 banner with the circular badge centered and ~75% of its height.
+// object-cover fills the square by height, then scale-[1.34] zooms the badge to the element's edge.
 export function BrandMark({ className, sizes = '64px', priority, decorative }: BrandMarkProps) {
   return (
     <span className={cn('brand-mark relative block shrink-0 overflow-hidden rounded-full', className)}>
@@ -19,7 +19,7 @@ export function BrandMark({ className, sizes = '64px', priority, decorative }: B
         fill
         sizes={sizes}
         priority={priority}
-        className="scale-[1.32] object-cover"
+        className="scale-[1.34] object-cover"
       />
     </span>
   )

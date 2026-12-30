@@ -1,7 +1,6 @@
 import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { Award, Lock, Mail, Trophy } from 'lucide-react'
-import { PageHeader } from '@/components/panel'
 import { HallOfInductees } from '@/components/trophy/hall-of-inductees'
 import { TrophyViewer } from '@/components/trophy/trophy-viewer'
 import type { TrophyKind } from '@/components/trophy/trophy-models'
@@ -39,40 +38,57 @@ function AwardCard({
   const earned = Boolean(earnedAt)
   const isPlaque = award.section === 'milestone'
   return (
-    <li
-      className={cn(
-        'flex flex-col gap-3 rounded-2xl border p-4',
-        earned ? 'border-gold/40 bg-gold/10 shadow-[0_0_30px_-12px] shadow-gold' : 'border-border bg-card',
-      )}
-    >
-      <TrophyViewer kind={KIND_BY_AWARD[award.key]} holder={holder} label={award.name} />
-      <div className="flex items-center gap-3">
-        <span className={cn('flex size-10 shrink-0 items-center justify-center rounded-xl', earned ? 'bg-gold/20 text-gold' : 'bg-white/5 text-muted-foreground')}>
-          {earned ? <Trophy className="size-5" aria-hidden="true" /> : <Lock className="size-4" aria-hidden="true" />}
-        </span>
-        <div className="min-w-0">
-          <h3 className="font-semibold text-balance">{award.name}</h3>
-          <p className="text-xs text-muted-foreground">{earned ? `Unlocked ${new Date(earnedAt!).toLocaleDateString('en-US', { dateStyle: 'medium' })}` : 'Locked'}</p>
-        </div>
+    <li className="flex min-w-0 flex-col items-center">
+      <div
+        className={cn(
+          'w-full rounded-t-2xl border border-b-0 border-cyan-300/20 bg-gradient-to-b from-[#0c1233]/80 to-transparent px-3 pt-3',
+          earned ? 'drop-shadow-[0_0_28px_rgba(103,232,249,0.35)]' : 'opacity-80 saturate-50',
+        )}
+      >
+        <TrophyViewer kind={KIND_BY_AWARD[award.key]} holder={holder} label={award.name} />
       </div>
-      <p className="text-sm text-pretty text-muted-foreground">{award.blurb}</p>
-      <p className="text-xs text-muted-foreground">
-        <span className="font-semibold text-foreground">How to earn:</span> {award.criteria}
-        {award.autoWins && !earned ? ` (${Math.min(wins, award.autoWins)}/${award.autoWins} wins)` : ''}
-      </p>
-      {isPlaque ? (
-        <p className="flex items-center gap-2 rounded-lg border border-border bg-black/30 px-3 py-2 text-xs text-foreground">
-          <Mail className="size-3.5 shrink-0 text-accent" aria-hidden="true" />
-          {award.autoWins} Verified Match Wins — Physical Plaque Mailed to Winner
+
+      <div aria-hidden="true" className="relative -mt-1 h-6 w-[88%]">
+        <div
+          className={cn(
+            'absolute inset-0 border border-cyan-300/60 bg-gradient-to-b from-[#16204d] to-[#070b1f] [clip-path:polygon(8%_0,92%_0,100%_100%,0_100%)]',
+            earned && 'shadow-[0_0_24px_rgba(103,232,249,0.6)]',
+          )}
+        />
+        <div className="absolute inset-x-6 top-1 h-px bg-gradient-to-r from-transparent via-cyan-300 to-transparent" />
+      </div>
+
+      <div
+        className={cn(
+          'mt-3 flex w-[92%] items-center justify-center gap-2 rounded-lg border bg-[#07102a]/90 px-3 py-2 text-center shadow-[inset_0_0_14px_rgba(103,232,249,0.15)]',
+          earned ? 'border-cyan-300/70 text-cyan-100' : 'border-cyan-300/25 text-muted-foreground',
+        )}
+      >
+        {earned ? <Trophy className="size-4 shrink-0 text-gold" aria-hidden="true" /> : <Lock className="size-3.5 shrink-0" aria-hidden="true" />}
+        <h3 className="font-display text-sm font-bold tracking-wide text-balance uppercase">{award.name}</h3>
+      </div>
+
+      <div className="mt-3 flex w-[92%] flex-col gap-2 text-center">
+        <p className="text-xs text-pretty text-muted-foreground">{award.blurb}</p>
+        <p className="text-[11px] text-muted-foreground">
+          <span className="font-semibold text-foreground">How to earn:</span> {award.criteria}
+          {award.autoWins && !earned ? ` (${Math.min(wins, award.autoWins)}/${award.autoWins} wins)` : ''}
         </p>
-      ) : (
-        <p className="rounded-lg border border-border bg-black/30 px-3 py-2 text-center font-display text-xs tracking-wide text-gold">
-          CURRENT HOLDER: {holder ?? 'UNCLAIMED'}
-        </p>
-      )}
-      {earned && award.engraving ? (
-        <p className="rounded-lg border border-gold/30 bg-black/30 px-3 py-2 text-center font-display text-xs tracking-wide text-gold">{award.engraving(tag)}</p>
-      ) : null}
+        {isPlaque ? (
+          <p className="mx-auto flex items-center gap-1.5 text-[11px] text-cyan-200">
+            <Mail className="size-3 shrink-0" aria-hidden="true" />
+            {award.autoWins} verified wins, plaque mailed to winner
+          </p>
+        ) : (
+          <p className="font-display text-[11px] tracking-widest text-gold">HOLDER: {holder ?? 'UNCLAIMED'}</p>
+        )}
+        {earned && award.engraving ? (
+          <p className="font-display text-[11px] tracking-wide text-gold">{award.engraving(tag)}</p>
+        ) : null}
+        {earned ? (
+          <p className="text-[11px] text-muted-foreground">Unlocked {new Date(earnedAt!).toLocaleDateString('en-US', { dateStyle: 'medium' })}</p>
+        ) : null}
+      </div>
     </li>
   )
 }
@@ -91,18 +107,24 @@ export default async function TrophyCasePage() {
 
   return (
     <div className="mx-auto flex max-w-6xl flex-col gap-8">
-      <PageHeader
-        eyebrow="Awards"
-        title="Trophy Case"
-        description="Spin every award a full 360 degrees. Championship hardware is engraved with its current holder, and milestone plaques are mailed to the winner."
-      />
-      {(['milestone', 'championship'] as const).map((section) => (
-        <section key={section} aria-labelledby={`${section}-title`} className="flex flex-col gap-4">
-          <h2 id={`${section}-title`} className="flex items-center gap-2 text-lg font-semibold">
-            <Award className="size-5 text-accent" aria-hidden="true" />
-            {section === 'championship' ? 'Digital championship hardware' : 'Physical milestone plaques'}
+      <header className="relative flex flex-col items-center gap-1 px-4 pt-6 pb-4 text-center">
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-cyan-300/70 to-transparent" />
+        <h1 className="font-display text-2xl font-bold tracking-[0.2em] text-balance text-cyan-100 uppercase [text-shadow:0_0_18px_rgba(103,232,249,0.55)] sm:text-4xl">
+          DreamGalaxyEst
+        </h1>
+        <p className="font-display text-xs tracking-[0.35em] text-cyan-300/80 uppercase sm:text-sm">Awards &amp; Accolades Showcase</p>
+        <p className="mt-2 max-w-xl text-sm text-pretty text-muted-foreground">
+          Spin every award a full 360 degrees. Championship hardware is engraved with its current holder, and milestone plaques are mailed to the winner.
+        </p>
+        <div aria-hidden="true" className="mt-3 h-px w-2/3 bg-gradient-to-r from-transparent via-cyan-300/50 to-transparent" />
+      </header>
+      {(['championship', 'milestone'] as const).map((section) => (
+        <section key={section} aria-labelledby={`${section}-title`} className="flex flex-col gap-6">
+          <h2 id={`${section}-title`} className="flex items-center justify-center gap-2 font-display text-sm font-semibold tracking-[0.25em] text-cyan-200 uppercase">
+            <Award className="size-4 text-accent" aria-hidden="true" />
+            {section === 'championship' ? 'Championship hardware' : 'Collector plaques'}
           </h2>
-          <ul className={cn('grid gap-4 md:grid-cols-2', section === 'championship' && 'xl:grid-cols-3')}>
+          <ul className={cn('grid grid-cols-1 gap-8 sm:grid-cols-2', section === 'championship' && 'xl:grid-cols-3')}>
             {AWARDS.filter((a) => a.section === section).map((a) => (
               <AwardCard
                 key={a.key}

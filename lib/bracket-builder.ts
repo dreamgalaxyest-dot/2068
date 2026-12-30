@@ -6,7 +6,7 @@ import { roundName } from '@/lib/data'
 import { HttpError } from '@/lib/session'
 
 const SIZES = [2, 4, 8, 16]
-const NAME_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_ .-]{0,23}$/
+export const NAME_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_ .-]{0,23}$/
 
 /** Standard single-elimination seed order so seed 1 and 2 can only meet in the final. */
 function seedOrder(size: number): number[] {

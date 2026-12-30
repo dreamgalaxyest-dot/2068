@@ -4,7 +4,8 @@ import { redirect } from 'next/navigation'
 import { CancelButton, IdentityControls, PayoutForm } from '@/components/account-forms'
 import { TrialLockoutGate } from '@/components/billing/trial-lockout-gate'
 import { getMembership } from '@/lib/access'
-import { EmptyState, PageHeader, Panel } from '@/components/panel'
+import { PaymentsLive } from '@/components/billing/payments-live'
+import { PageHeader, Panel } from '@/components/panel'
 import { PlanPicker } from '@/components/plan-picker'
 import { PlatformPasses } from '@/components/stripe-buy-button'
 import { buttonVariants } from '@/components/ui/button'
@@ -104,7 +105,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     return (
       <div className="mx-auto flex max-w-4xl flex-col gap-6">
         {trialEnded ? <TrialLockoutGate /> : null}
-        <EmptyState title="Billing is unavailable" description={stripeProblem ?? 'Payments are not configured for this deployment yet.'} />
+        <PaymentsLive />
         <Panel id="passes" title="DG Platform Passes" description="Pick a 30-day or annual pass and check out securely with Stripe.">
           <PlatformPasses />
         </Panel>
@@ -148,7 +149,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
             description={
               isPayPalConfigured()
                 ? 'Approved winnings are paid out every Friday through PayPal.'
-                : 'Weekly Friday payouts go through PayPal. Disbursement is not switched on yet, but you can link your account now.'
+                : 'Weekly Friday payouts go through PayPal. Link your account now so approved winnings reach you every Friday.'
             }
           >
             <PayoutForm email={account?.paypalEmail ?? null} />

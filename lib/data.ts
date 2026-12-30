@@ -29,6 +29,10 @@ export type TournamentEvent = {
   prize: string
   startsAt: string | null
   createdAt: string
+  /** Created by an admin for everyone else; nobody hosts it and it starts itself once it fills up. */
+  platformHosted: boolean
+  /** Candidate games entrants vote on before the event starts. Empty when the game is fixed. */
+  gameOptions: string[]
 }
 
 export type MatchResult = {

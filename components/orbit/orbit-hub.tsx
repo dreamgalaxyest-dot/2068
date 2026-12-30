@@ -14,6 +14,7 @@ import {
   Radio,
   Send,
   Swords,
+  Trash2,
   UserPlus,
   UserRound,
   Users,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react'
 import { LiveBadge } from '@/components/live-badge'
 import { OrbitCallPanel } from '@/components/orbit/orbit-call-panel'
+import { useDeepSpaceRingtone } from '@/components/orbit/use-deep-space-ringtone'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { Button } from '@/components/ui/button'
 import type { FriendCard, FriendLists } from '@/lib/social/friends'
@@ -223,6 +225,7 @@ export function OrbitHub({ viewerId, initialThreadId }: { viewerId: string; init
               viewerId={viewerId}
               onLive={() => router.push(`/live/orbit-${active.id}`)}
               onEndLive={() => endOrbitLive(active.id)}
+              onRemoved={() => setActiveId(null)}
               run={run}
             />
           ) : (
@@ -249,6 +252,7 @@ function IncomingCallModal({
   onAnswer: (call: OrbitCall, accept: boolean) => Promise<void>
 }) {
   const [busy, setBusy] = useState(false)
+  useDeepSpaceRingtone(true)
   const host = call.participants.find((p) => p.userId === call.hostId)
   const others = call.participants.filter((p) => p.state === 'joined' && p.userId !== viewerId)
 
@@ -594,15 +598,28 @@ function ChatPanel({
   viewerId,
   onLive,
   onEndLive,
+  onRemoved,
   run,
 }: {
   thread: OrbitThread
   viewerId: string
   onLive: () => void
   onEndLive: () => Promise<void>
+  onRemoved: () => void
   run: (task: () => Promise<unknown>) => Promise<void>
 }) {
   const [text, setText] = useState('')
+  const [confirmingRemove, setConfirmingRemove] = useState(false)
+  const isGroup = thread.kind !== 'dm'
+
+  async function removeThisChat() {
+    await run(async () => {
+      const res = await fetch(`/api/orbit/${thread.id}`, { method: 'DELETE' })
+      const json = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(typeof json.error === 'string' ? json.error : 'Could not remove this chat.')
+      onRemoved()
+    })
+  }
   const key = `/api/orbit/${thread.id}`
   const callKey = `/api/orbit/${thread.id}/call`
   const { data, mutate } = useSWR<{ messages: OrbitMessage[]; liveActive: boolean; liveHostId: string | null }>(key, fetcher, { refreshInterval: 2500 })
@@ -720,6 +737,29 @@ function ChatPanel({
         <Button size="sm" variant="outline" onClick={() => void run(() => send(key, { action: 'invite' })).then(() => mutate())} className="gap-2">
           <Swords className="size-4" aria-hidden="true" /> Invite
         </Button>
+
+        {isGroup ? (
+          confirmingRemove ? (
+            <span className="flex items-center gap-1.5" role="group" aria-label="Confirm removing this chat">
+              <Button size="sm" variant="outline" onClick={() => void removeThisChat()} className="gap-1.5 border-red-400/50 bg-red-500/15 text-red-200 hover:bg-red-500/25">
+                <Trash2 className="size-4" aria-hidden="true" /> Confirm
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setConfirmingRemove(false)}>
+                Cancel
+              </Button>
+            </span>
+          ) : (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setConfirmingRemove(true)}
+              className="gap-2 border-red-400/30 text-red-300 hover:bg-red-500/10"
+              aria-label={`Delete or leave ${thread.title}`}
+            >
+              <Trash2 className="size-4" aria-hidden="true" /> Delete
+            </Button>
+          )
+        ) : null}
       </header>
 
       {inCall && call ? (
