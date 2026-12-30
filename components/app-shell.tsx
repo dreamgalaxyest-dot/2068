@@ -10,6 +10,7 @@ import type { PlayerMode } from '@/lib/progression'
 import type { MembershipStatus } from '@/lib/tiers'
 import { BackingAlerts } from '@/components/backing-alerts'
 import { CosmicHeader } from '@/components/cosmic-header'
+import { FaceTimeProvider } from '@/components/facetime/facetime-provider'
 import { ReciprocityModal } from '@/components/reciprocity-modal'
 import { PoliciesAgreementModal } from '@/components/policies-agreement-modal'
 import { QuotaPopup } from '@/components/quota/quota-popup'
@@ -78,7 +79,7 @@ export function AppShell({
     if (redirectToBilling) router.replace('/billing')
   }, [redirectToBilling, router])
 
-  return (
+  const shell = (
     <div className="flex min-h-dvh flex-col">
       <CosmicHeader viewer={viewer ? { userId: viewer.userId, tag: viewer.tag, avatar: viewer.avatar } : null} staff={staff} walletCents={walletCents} fanMode={fanMode} />
       <main className="flex-1 px-4 py-6 md:px-8 md:py-8">
@@ -102,5 +103,12 @@ export function AppShell({
       {viewer ? <ReciprocityModal /> : null}
       {viewer && !expired && !fanMode ? <QuotaPopup /> : null}
     </div>
+  )
+
+  // Friend FaceTime lives at the shell level so calls ring and stay alive on every signed-in page.
+  return viewer ? (
+    <FaceTimeProvider viewer={{ userId: viewer.userId, tag: viewer.tag, avatar: viewer.avatar }}>{shell}</FaceTimeProvider>
+  ) : (
+    shell
   )
 }

@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { Award, MessageCircle, Radio } from 'lucide-react'
 import { FriendButton } from '@/components/orbit/friend-button'
+import { FaceTimeCallButton } from '@/components/facetime/facetime-call-button'
 import { LiveBadge, LiveRing } from '@/components/live-badge'
 import { Panel } from '@/components/panel'
 import { PlayerAvatar } from '@/components/player-avatar'
@@ -80,9 +81,23 @@ export default async function PublicProfilePage({ params }: Props) {
           ) : null}
           {state !== null ? <FriendButton userId={profile.userId} initial={state} /> : null}
           {state === 'friends' ? (
-            <Link href="/orbit" className={cn(buttonVariants({ variant: 'outline' }), 'gap-2')}>
-              <MessageCircle className="size-4" aria-hidden="true" /> Message
-            </Link>
+            <>
+              <FaceTimeCallButton
+                friend={{ userId: profile.userId, tag: profile.tag, avatar: profile.avatar }}
+                kind="video"
+                compact
+                className="size-10"
+              />
+              <FaceTimeCallButton
+                friend={{ userId: profile.userId, tag: profile.tag, avatar: profile.avatar }}
+                kind="audio"
+                compact
+                className="size-10"
+              />
+              <Link href="/orbit" className={cn(buttonVariants({ variant: 'outline' }), 'gap-2')}>
+                <MessageCircle className="size-4" aria-hidden="true" /> Message
+              </Link>
+            </>
           ) : null}
           {isSelf ? (
             <Link href="/trophy-case" className={cn(buttonVariants({ variant: 'outline' }), 'gap-2')}>

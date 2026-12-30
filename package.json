@@ -8,7 +8,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "db:setup": "tsx scripts/setup-db.ts"
+    "db:setup": "tsx scripts/setup-db.ts",
+    "test:facetime": "tsx --test tests/facetime.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",
