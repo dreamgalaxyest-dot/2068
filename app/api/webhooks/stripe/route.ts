@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { syncSubscription } from '@/lib/billing'
 import { applyCheckoutCompleted, applyIdentityVerification } from '@/lib/fintech/stripe-events'
 import { applyIdentitySession } from '@/lib/kyc'
+import { applyPromotionPayment } from '@/lib/promotions'
 import { eventMatchesKeyMode, getStripe, isStripeConfigured } from '@/lib/stripe-runtime'
 import { readStripeEnv } from '@/lib/stripe-env'
 
@@ -30,10 +31,12 @@ export async function POST(request: Request) {
         const id = typeof sub === 'string' ? sub : sub?.id
         if (id) await syncSubscription(id)
         await applyCheckoutCompleted(event.data.object)
+        await applyPromotionPayment(event.data.object)
         break
       }
       case 'checkout.session.async_payment_succeeded':
         await applyCheckoutCompleted(event.data.object)
+        await applyPromotionPayment(event.data.object)
         break
       case 'customer.subscription.created':
       case 'customer.subscription.updated':

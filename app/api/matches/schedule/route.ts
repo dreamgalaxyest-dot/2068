@@ -48,7 +48,8 @@ export async function POST(req: NextRequest) {
     const gameTitle = typeof body.gameTitle === "string" ? body.gameTitle.trim().slice(0, 80) : "";
     const matchType = typeof body.matchType === "string" && body.matchType.trim() ? body.matchType.trim().slice(0, 60) : "1v1 Ranked Duel";
     const wagerCb = parseWagerCb(body.wagerCb);
-    // Promotion is a paid placement and no payment is verified here, so only admins can switch it on.
+    // Promotion is a paid placement. Admins get it directly; everyone else is promoted by the verified
+    // Stripe webhook (lib/promotions.ts) after the $10 payment link is paid.
     const isPromoted = body.isPromoted === true && isAdmin(user);
     const scheduledDate = typeof body.scheduledDate === "string" ? body.scheduledDate : "";
     if (!gameTitle || !/^\d{4}-\d{2}-\d{2}$/.test(scheduledDate)) {
@@ -107,6 +108,7 @@ export async function POST(req: NextRequest) {
 
       return {
         match: { id: matchId, game_title: gameTitle, scheduled_for: scheduledDate, promo_share_slug: slug },
+        promoted: isPromoted,
         shareUrl: `${SITE}/matches/${matchId}?ref=${slug}`,
       };
     } catch (error) {

@@ -11,6 +11,7 @@ import { ModeSwitcher } from '@/components/mode-switcher'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { EmptyState, PageHeader, Panel } from '@/components/panel'
 import { ProfileEditor } from '@/components/profile-editor'
+import { PlayerRecord } from '@/components/profile/player-record'
 import WinLossTicketVault from '@/components/profile/WinLossTicketVault'
 import { SecurityPanel } from '@/components/security-panel'
 import { getIdentityStatus } from '@/lib/identity'
@@ -135,6 +136,10 @@ export default async function ProfilePage() {
           <SupporterList entries={supporters} />
         </Panel>
       </div>
+
+      <Panel title="Wins and losses" description="A green check for every win and a red X for every loss.">
+        <PlayerRecord userId={viewer.userId} />
+      </Panel>
 
       <Panel title="Ticket vault" description="Every graded match ticket you have played, won or lost.">
         <WinLossTicketVault userId={viewer.userId} />

@@ -22,7 +22,7 @@ type Props = {
   myVote: string | null
 }
 
-function GameVote({
+export function GameVote({
   eventId,
   options,
   tally,

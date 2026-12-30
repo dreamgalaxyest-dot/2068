@@ -2,6 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 
+const PROMO_PAYMENT_LINK = "https://buy.stripe.com/bJe6oI2z59Ac3Qd1wKco007";
+
 interface DayCapacity {
   scheduled_date: string;
   booked_count: number;
@@ -34,6 +36,7 @@ export default function MatchScheduleCalendar({
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [createdShareUrl, setCreatedShareUrl] = useState<string | null>(null);
+  const [payUrl, setPayUrl] = useState<string | null>(null);
 
   // Generate next 21 calendar days so players can see open vs maxed-out dates
   const upcomingDates = useMemo(() => {
@@ -71,6 +74,7 @@ export default function MatchScheduleCalendar({
     setSubmitting(true);
     setErrorMsg(null);
     setCreatedShareUrl(null);
+    setPayUrl(null);
 
     try {
       const res = await fetch("/api/matches/schedule", {
@@ -90,6 +94,12 @@ export default function MatchScheduleCalendar({
       if (!res.ok) throw new Error(data.error || "Could not schedule match");
 
       setCreatedShareUrl(data.shareUrl);
+      // Admins are promoted directly; everyone else pays the $10 link, and the Stripe webhook turns promotion on.
+      if (isPromoted && !data.promoted && data.match?.id) {
+        const url = `${PROMO_PAYMENT_LINK}?client_reference_id=${encodeURIComponent(`promo_${data.match.id}`)}`;
+        setPayUrl(url);
+        window.open(url, "_blank", "noopener,noreferrer");
+      }
       if (onMatchScheduled) onMatchScheduled(data.match, data.shareUrl);
     } catch (err: any) {
       setErrorMsg(err.message);
@@ -270,12 +280,21 @@ export default function MatchScheduleCalendar({
           </p>
         ) : null}
 
+        {payUrl ? (
+          <p className="rounded-xl border border-amber-400/40 bg-amber-500/10 p-3 text-xs font-semibold text-amber-200">
+            Your promotion turns on as soon as the $10 payment clears.{" "}
+            <a href={payUrl} target="_blank" rel="noopener noreferrer" className="font-black text-amber-300 underline">
+              Open the payment page
+            </a>
+          </p>
+        ) : null}
+
         <button
           type="submit"
           disabled={submitting}
           className="w-full rounded-xl bg-emerald-500 py-3 text-sm font-black uppercase tracking-wider text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
         >
-          {submitting ? "Scheduling..." : "Lock In Match Ticket"}
+          {submitting ? "Scheduling..." : isPromoted ? "Lock In Match Ticket & Pay $10 to Promote" : "Lock In Match Ticket"}
         </button>
       </form>
     </div>

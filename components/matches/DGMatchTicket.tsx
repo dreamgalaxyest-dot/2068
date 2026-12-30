@@ -74,14 +74,8 @@ function TicketAvatar({ avatar, tag }: { avatar?: string | null; tag: string }) 
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={avatar} alt={`${tag} avatar`} className="size-9 shrink-0 rounded-full border-2 border-white/25 object-cover" />;
   }
-  return (
-    <span
-      aria-hidden="true"
-      className="flex size-9 shrink-0 items-center justify-center rounded-full border-2 border-white/25 bg-white/10 text-sm font-black text-white"
-    >
-      {tag.replace(/^@/, "").slice(0, 1).toUpperCase() || "D"}
-    </span>
-  );
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src="/images/dg-logo.jpg" alt={`${tag} avatar`} className="size-9 shrink-0 rounded-full border-2 border-white/25 object-cover" />;
 }
 
 function OddsBadge({ odds }: { odds: SideOdds | null }) {
