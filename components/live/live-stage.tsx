@@ -1,21 +1,22 @@
 'use client'
 
-import { useCallback, useState } from 'react'
+import { useCallback, useState, useSyncExternalStore } from 'react'
 import useSWR from 'swr'
-import { Eye, Mic, MicOff, RefreshCcw, Star, Video, VideoOff, X } from 'lucide-react'
+import { Eye, Mic, MicOff, MonitorUp, RefreshCcw, Star, Video, VideoOff, X } from 'lucide-react'
 import { useImmersive } from '@/hooks/use-immersive'
 import { useFullscreen } from '@/hooks/use-fullscreen'
 import { cn } from '@/lib/utils'
 import { QUALITY_PRESETS } from '@/lib/live/types'
-import type { LiveSession, LiveState } from '@/lib/live/live-session'
+import { supportsScreenShare, type LiveSession, type LiveState } from '@/lib/live/live-session'
 import type { RankTier } from '@/lib/data'
 import { ArenaHud, CosmicBackdrop, CosmicFrame } from './cosmic-arena'
 import { FullscreenToggle } from './fullscreen-toggle'
 import { MovableFacecam } from './movable-facecam'
-import { ChatFeed } from './stream-hud'
+import { LiveChatOverlay, ReactionFloats } from './live-chat-panel'
 import { PlayerProfileSheet } from './player-profile-sheet'
 import { VideoSurface } from './video-surface'
 
+const noopSubscribe = () => () => {}
 const glass = 'bg-black/45 backdrop-blur-md text-white'
 const iconButton = `flex size-11 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none disabled:opacity-50 ${glass}`
 
@@ -41,7 +42,6 @@ export function GalaxyWatermark() {
  * browser, and `useImmersive` upgrades it to real fullscreen where the browser allows it. It stays mounted
  * only while the session is live: End Stream or the close button ends the broadcast and returns to setup.
  */
-const NO_EXTRA_CHAT: { id: number; user: string; text: string }[] = []
 const playerFetcher = (url: string) => fetch(url).then((r) => r.json() as Promise<{ found?: boolean; minCents?: number }>)
 
 const telemetryFetcher = (url: string) =>
@@ -53,6 +53,7 @@ export function LiveStage({
   title,
   backHandle,
   matchId,
+  roomId,
 }: {
   session: LiveSession
   state: LiveState
@@ -60,7 +61,10 @@ export function LiveStage({
   /** The player viewers can back from this stream. Omit for a solo stream with no match to back. */
   backHandle?: string
   matchId?: string
+  /** Live chat room when there is no match id (solo Go Live broadcasts). */
+  roomId?: string
 }) {
+  const chatRoom = matchId ?? roomId
   useImmersive(true)
   const fullscreen = useFullscreen<HTMLDivElement>()
   const theater = fullscreen.active
@@ -80,11 +84,14 @@ export function LiveStage({
     modeLabel: state.localScreen ? 'Game Share' : 'Camera',
   }
 
+  const canShareScreen = useSyncExternalStore(noopSubscribe, supportsScreenShare, () => false)
+  const [presentation, setPresentation] = useState<'screen' | 'camera'>('screen')
   const camera = state.localCamera
   const screen = state.localScreen
   const mirrorCamera = state.facing === 'user'
   const hasCamera = !!camera?.getVideoTracks().length
-  const screenWithFacecam = !!screen && hasCamera
+  const viewingScreen = Boolean(screen) && presentation === 'screen'
+  const screenWithFacecam = viewingScreen && hasCamera
 
   const end = () => session.endLive()
 
@@ -100,14 +107,15 @@ export function LiveStage({
       )}
     >
       <CosmicBackdrop />
+      {chatRoom ? <ReactionFloats roomId={chatRoom} /> : null}
       <ArenaHud side="left" data={hudData} className={theater ? 'md:hidden' : undefined} />
       <CosmicFrame className={cn('h-full md:w-auto', theater && 'md:aspect-auto md:w-full md:max-w-none md:p-0')}>
       <VideoSurface
-        stream={screen ?? camera}
+        stream={viewingScreen ? screen : camera}
         muted
-        mirrored={!screen && mirrorCamera}
-        label={screen ? 'Your shared screen' : 'Your live broadcast'}
-        className={cn('absolute inset-0 bg-black', screen ? 'object-contain' : 'object-cover')}
+        mirrored={!viewingScreen && mirrorCamera}
+        label={viewingScreen ? 'Your shared screen' : 'Your live broadcast'}
+        className={cn('absolute inset-0 bg-black', viewingScreen ? 'object-contain' : 'object-cover')}
       />
       {screenWithFacecam ? <MovableFacecam stream={camera} mirrored={mirrorCamera} /> : null}
 
@@ -140,9 +148,45 @@ export function LiveStage({
       ) : null}
 
       <div className="absolute inset-x-0 bottom-0 z-20 flex flex-col gap-3 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-3 pt-16 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
-        <ChatFeed extra={NO_EXTRA_CHAT} onUserClick={setProfile} />
+        {chatRoom ? <LiveChatOverlay roomId={chatRoom} /> : null}
 
         <div className="flex items-center gap-2 overflow-x-auto pb-0.5" role="toolbar" aria-label="Broadcast controls" data-no-swipe>
+          <button
+            type="button"
+            onClick={() => (state.localScreen ? session.stopScreenShare() : void session.startScreenShare(true))}
+            aria-pressed={Boolean(state.localScreen)}
+            aria-label={state.localScreen ? 'Stop sharing screen' : 'Share screen'}
+            title={
+              canShareScreen
+                ? state.localScreen
+                  ? 'Stop sharing your screen'
+                  : 'Share your screen'
+                : 'Screen sharing is not available on this browser or device.'
+            }
+            className={`${iconButton} ${state.localScreen ? 'bg-cyan-400 text-slate-950 ring-1 ring-white/60' : ''}`}
+          >
+            <MonitorUp className="size-5" aria-hidden />
+          </button>
+          {screen && hasCamera ? (
+            <div role="group" aria-label="Broadcast presentation" className={`flex shrink-0 rounded-full p-0.5 text-[11px] font-semibold ${glass}`}>
+              <button
+                type="button"
+                onClick={() => setPresentation('screen')}
+                aria-pressed={viewingScreen}
+                className={cn('rounded-full px-2.5 py-1.5 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none', viewingScreen ? 'bg-white text-black' : 'text-zinc-200')}
+              >
+                Screen
+              </button>
+              <button
+                type="button"
+                onClick={() => setPresentation('camera')}
+                aria-pressed={!viewingScreen}
+                className={cn('rounded-full px-2.5 py-1.5 focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none', !viewingScreen ? 'bg-white text-black' : 'text-zinc-200')}
+              >
+                Camera
+              </button>
+            </div>
+          ) : null}
           <button
             type="button"
             onClick={() => void session.flipCamera()}
