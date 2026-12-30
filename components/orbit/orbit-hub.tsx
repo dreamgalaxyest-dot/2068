@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { LiveBadge } from '@/components/live-badge'
 import { OrbitCallPanel } from '@/components/orbit/orbit-call-panel'
+import { FaceTimeCallButton } from '@/components/facetime/facetime-call-button'
 import { useDeepSpaceRingtone } from '@/components/orbit/use-deep-space-ringtone'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { Button } from '@/components/ui/button'
@@ -706,10 +707,27 @@ function ChatPanel({
               <PhoneOff className="size-4" aria-hidden="true" /> Decline
             </Button>
           </>
-        ) : !hasLiveCall ? (
-          <Button size="sm" onClick={() => void startCall()} className="gap-2" aria-label={thread.kind === 'dm' ? 'Start a video call' : 'Start a group video call'}>
-            <Phone className="size-4" aria-hidden="true" /> {thread.kind === 'dm' ? 'Call' : 'Group call'}
+        ) : !hasLiveCall && isGroup ? (
+          <Button size="sm" onClick={() => void startCall()} className="gap-2" aria-label="Start a group video call">
+            <Phone className="size-4" aria-hidden="true" /> Group call
           </Button>
+        ) : null}
+
+        {thread.kind === 'dm' && other ? (
+          <>
+            <FaceTimeCallButton
+              friend={{ userId: other.userId, tag: other.tag, avatar: other.avatar }}
+              kind="video"
+              label="FaceTime"
+              className="h-8 gap-1.5 px-2.5 text-xs"
+            />
+            <FaceTimeCallButton
+              friend={{ userId: other.userId, tag: other.tag, avatar: other.avatar }}
+              kind="audio"
+              compact
+              className="size-8 border-white/10 bg-transparent p-0"
+            />
+          </>
         ) : null}
 
         {liveActive ? (

@@ -49,6 +49,7 @@ const SECONDARY: NavItem[] = [
   { href: '/matchmaking', label: 'Matchmaking', icon: Swords },
   { href: '/matches', label: 'Matches', icon: Radio },
   { href: '/orbit', label: 'The Orbit', icon: MessageCircle },
+  { href: '/facetime', label: 'FaceTime', icon: Video },
   { href: '/wallet', label: 'Wallet', icon: Wallet },
   { href: '/squads', label: 'Squads', icon: Users },
   { href: '/news', label: 'News', icon: Newspaper },
