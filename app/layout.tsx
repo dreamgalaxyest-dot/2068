@@ -24,13 +24,42 @@ const chakra = Chakra_Petch({
   variable: '--font-chakra',
 })
 
+function resolveSiteOrigin() {
+  const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim()
+  if (!raw) return 'https://www.dreamgalaxyest.com'
+  try {
+    return new URL(raw).origin
+  } catch {
+    return 'https://www.dreamgalaxyest.com'
+  }
+}
+
+const SITE_ORIGIN = resolveSiteOrigin()
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_ORIGIN),
   title: {
     default: 'Dream Galaxy EST — Competitive Gaming Platform',
     template: '%s · Dream Galaxy EST',
   },
   description:
     'Live tournament brackets, solo and 1v1 matchmaking, crowdfunded bragging-rights tournaments, and rank tracking on Dream Galaxy EST.',
+  openGraph: {
+    type: 'website',
+    siteName: 'Dream Galaxy EST',
+    url: SITE_ORIGIN,
+    title: 'Dream Galaxy EST — Competitive Gaming Platform',
+    description:
+      'Live tournament brackets, solo and 1v1 matchmaking, crowdfunded bragging-rights tournaments, and rank tracking on Dream Galaxy EST.',
+    images: [{ url: '/images/og-image.jpg', width: 1200, height: 630, alt: 'Dream Galaxy EST logo' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Dream Galaxy EST — Competitive Gaming Platform',
+    description:
+      'Live tournament brackets, solo and 1v1 matchmaking, crowdfunded bragging-rights tournaments, and rank tracking on Dream Galaxy EST.',
+    images: ['/images/og-image.jpg'],
+  },
   icons: {
     icon: [
       { url: '/icon-light-32x32.png', media: '(prefers-color-scheme: light)' },

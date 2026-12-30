@@ -84,7 +84,7 @@ export function LobbyLive({ initial, viewerId }: { initial: AutoMatch; viewerId:
   const choosing = match.members.filter((m) => !m.side)
   const sideLimit = match.format === 'team' ? 5 : 1
   const sideAdmitted = (side: 'A' | 'B') => match.members.filter((m) => m.state === 'admitted' && m.side === side).length
-  const resultOpen = match.status === 'live' && match.resultStatus !== 'verified' && !!me && me.state === 'admitted'
+  const resultOpen = (match.status === 'live' || match.status === 'complete') && match.resultStatus !== 'verified' && !!me && me.state === 'admitted'
   const hostName = match.members.find((m) => m.id === match.hostId)?.name ?? match.players.find((p) => p.id === match.hostId)?.name ?? 'Host'
   const sideName = (side: 'A' | 'B') => {
     const names = match.members.filter((m) => m.side === side && m.state === 'admitted').map((m) => m.name)

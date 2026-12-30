@@ -71,8 +71,8 @@ const SOCIALS: Social[] = [
   },
   {
     name: 'YouTube',
-    handle: 'dreamgalaxyestpodcast',
-    href: 'https://youtube.com/dreamgalaxyestpodcast',
+    handle: 'dreamgalaxyest',
+    href: 'https://youtube.com/@dreamgalaxyest?si=CXM7p92YBXPCClwH',
     icon: <YouTubeIcon className="size-5" />,
     tone: 'hover:border-[#ff2d2d]/70 hover:bg-[#ff2d2d]/15 hover:text-[#ff7a7a]',
   },

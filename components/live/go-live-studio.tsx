@@ -90,7 +90,7 @@ export function GoLiveStudio({ roomId, userName }: { roomId: string; userName: s
     session.setQuality(quality)
   }, [session, quality])
 
-  if (state.live) return <LiveStage session={session} state={state} title="Your live broadcast" />
+  if (state.live) return <LiveStage session={session} state={state} title="Your live broadcast" roomId={roomId} />
 
   const ready = state.phase === 'joined' && !state.goingLive
   const connecting = state.phase === 'joining' || state.goingLive

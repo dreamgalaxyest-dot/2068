@@ -1,6 +1,6 @@
 'use client'
 
-import { LogOut, Mic, MicOff, Video, VideoOff } from 'lucide-react'
+import { LogOut, Mic, MicOff, MonitorUp, Video, VideoOff } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { LiveState } from '@/lib/live/live-session'
 import { QUALITY_PRESETS, type QualityPreset } from '@/lib/live/types'
@@ -113,6 +113,10 @@ export function BroadcastControls({
   onToggleCamera,
   onQuality,
   onLeave,
+  onShareScreen,
+  onStopShare,
+  sharingScreen = false,
+  canShareScreen = false,
 }: {
   state: LiveState
   onGoLive: () => void
@@ -121,6 +125,11 @@ export function BroadcastControls({
   onToggleCamera: () => void
   onQuality: (id: QualityPreset['id']) => void
   onLeave: () => void
+  /** Goes live with a screen share (and camera FaceCam) when not broadcasting yet. */
+  onShareScreen?: () => void
+  onStopShare?: () => void
+  sharingScreen?: boolean
+  canShareScreen?: boolean
 }) {
   const hasMic = !!state.localCamera?.getAudioTracks().length
   const hasCamera = !!state.localCamera?.getVideoTracks().length
@@ -149,6 +158,29 @@ export function BroadcastControls({
           onIcon={<Video className="size-5" aria-hidden="true" />}
           offIcon={<VideoOff className="size-5" aria-hidden="true" />}
         />
+        {onShareScreen && onStopShare ? (
+          <button
+            type="button"
+            onClick={sharingScreen ? onStopShare : onShareScreen}
+            aria-pressed={sharingScreen}
+            aria-label={sharingScreen ? 'Stop sharing screen' : 'Share screen'}
+            title={
+              canShareScreen
+                ? sharingScreen
+                  ? 'Stop sharing your screen'
+                  : 'Share your screen with spectators'
+                : 'Screen sharing is not available on this browser or device.'
+            }
+            className={cn(
+              'flex size-11 items-center justify-center rounded-lg border transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+              sharingScreen
+                ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                : 'border-border bg-secondary text-foreground hover:bg-muted',
+            )}
+          >
+            <MonitorUp className="size-5" aria-hidden="true" />
+          </button>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <QualityPicker value={state.quality} onChange={onQuality} />

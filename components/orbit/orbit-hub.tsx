@@ -768,6 +768,7 @@ function ChatPanel({
           thread={thread}
           call={call}
           viewerId={viewerId}
+          onInvite={() => run(() => send(key, { action: 'invite' }))}
           onEnded={() => {
             void mutateCall()
             void refreshThreads()

@@ -1,16 +1,19 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { LogOut } from 'lucide-react'
 import { useLiveSession } from '@/hooks/use-live-session'
+import { supportsScreenShare } from '@/lib/live/live-session'
 import { CosmicBackdrop } from './cosmic-arena'
 import { LiveStage } from './live-stage'
 import { BroadcastControls } from './broadcast-controls'
 import { FeedTile } from './feed-tile'
 import { HealthPanel, ViewerCount } from './health-panel'
 import { JoinPanel } from './join-panel'
-import { LiveChatPanel } from './live-chat-panel'
+import { LiveChatPanel, ReactionFloats } from './live-chat-panel'
 import { ParticipantsList } from './participants-list'
+
+const noopSubscribe = () => () => {}
 
 export function LiveRoom({
   matchId,
@@ -22,6 +25,7 @@ export function LiveRoom({
   signedIn: boolean
 }) {
   const { session, state } = useLiveSession(matchId)
+  const canShareScreen = useSyncExternalStore(noopSubscribe, supportsScreenShare, () => false)
   const [playbackMuted, setPlaybackMuted] = useState<Record<string, boolean>>({})
   // Solo Go Live rooms have one broadcaster (the account owner); everyone else is a spectator and joins
   // straight away so they receive the active feed without an extra click.
@@ -69,7 +73,8 @@ export function LiveRoom({
   return (
     <div className="relative isolate grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
       <CosmicBackdrop className={anyLive ? '' : 'opacity-80'} />
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className="relative flex min-w-0 flex-col gap-4">
+        <ReactionFloats roomId={matchId} />
         {isCompetitor ? (
           <>
             <FeedTile
@@ -89,6 +94,10 @@ export function LiveRoom({
               onToggleCamera={() => session.toggleCamera()}
               onQuality={(id) => session.setQuality(id)}
               onLeave={() => session.leave()}
+              onShareScreen={() => void session.startScreenShare(true)}
+              onStopShare={() => session.stopScreenShare()}
+              sharingScreen={Boolean(state.localScreen)}
+              canShareScreen={canShareScreen}
             />
             {state.notice ? (
               <p role="status" className="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-sm text-gold">

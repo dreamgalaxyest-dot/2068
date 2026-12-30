@@ -589,6 +589,7 @@ export async function submitResult(user: SessionUser, id: string, input: ResultI
   const scoreB = score(input.scoreB)
   const note = cleanText(input.note, 500)
   const ref = matches().doc(cleanId(id))
+  let recorded = false
 
   const match = await mutate(id, (m, tx) => {
     const me = m.members.find((x) => x.id === user.id && x.state === 'admitted')
@@ -611,6 +612,7 @@ export async function submitResult(user: SessionUser, id: string, input: ResultI
       // The first submission stays as the match-level result; a later report is kept in `reports` and flagged on disagreement.
       return { update: { resultConflict: m.resultConflict || m.winnerSide !== winnerSide }, clearFor }
     }
+    recorded = true
     return {
       update: {
         status: 'complete',

@@ -662,6 +662,17 @@
   50% { box-shadow: 0 0 26px 6px rgb(34 211 238 / 0.7), 0 0 60px 14px rgb(139 92 246 / 0.55); }
 }
 
+@keyframes dg-reaction-rise {
+  0% { opacity: 0; transform: translateY(0) scale(0.7); }
+  15% { opacity: 1; transform: translateY(-18px) scale(1.12); }
+  100% { opacity: 0; transform: translateY(-240px) scale(1); }
+}
+
+.dg-reaction-float {
+  animation: dg-reaction-rise 3.4s ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cosmic-nebula, .cosmic-stars, .cosmic-logo { animation: none; }
+  .dg-reaction-float { animation-duration: 0.01s; }
 }

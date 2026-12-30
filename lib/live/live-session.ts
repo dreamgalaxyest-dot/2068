@@ -8,6 +8,7 @@ import {
   updatePeer,
   type SignalingStatus,
 } from './signaling-client'
+import { captureScreenShare, screenShareSupport } from '@/lib/webrtc/screen-share'
 import {
   QUALITY_PRESETS,
   type PeerRole,
@@ -42,9 +43,9 @@ export type GoLiveOptions = {
   facecam?: boolean
 }
 
-/** True where the browser can capture its own screen (desktop browsers). iPhone and Android browsers cannot. */
+/** True where the browser can capture its own screen (desktop browsers, newer Android Chrome). iPhone cannot. */
 export function supportsScreenShare() {
-  return typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
+  return screenShareSupport().supported
 }
 
 export type RemoteFeed = { screen?: MediaStream; camera?: MediaStream }
@@ -82,6 +83,7 @@ type PeerLink = {
   senders: Map<MediaStreamTrack, RTCRtpSender>
   remoteStreams: Map<string, MediaStream>
   remoteKinds: StreamMeta['streams']
+  pendingIce: RTCIceCandidateInit[]
   prev?: { at: number; bytesOut: number; bytesIn: number; lost: number; received: number }
 }
 
@@ -226,12 +228,7 @@ export class LiveSession {
       if (sharing) {
         screen = await this.openScreen(q)
         if (!screen) {
-          this.set({
-            goingLive: false,
-            notice: supportsScreenShare()
-              ? 'Screen share was cancelled. Pick a screen, window or tab to share and try again.'
-              : 'Screen capture is not available in this browser. Broadcast your camera instead, or go live with Twitch, YouTube or Kick.',
-          })
+          this.set({ goingLive: false })
           return
         }
       }
@@ -278,18 +275,54 @@ export class LiveSession {
     void this.publishStreamKind()
   }
 
-  private openScreen(q: QualityPreset) {
-    if (!supportsScreenShare()) return Promise.resolve(null)
-    try {
-      return navigator.mediaDevices
-        .getDisplayMedia({
-          video: { frameRate: { ideal: q.frameRate }, width: { ideal: q.width }, height: { ideal: q.height } },
-          audio: true,
-        })
-        .catch(() => null)
-    } catch {
-      return Promise.resolve(null)
+  /**
+   * Adds a screen share to the running broadcast while camera and microphone keep streaming. When the
+   * broadcaster is not live yet, this starts a screen broadcast (with the camera as a FaceCam if asked).
+   */
+  async startScreenShare(facecam = true) {
+    if (!this.isCompetitor || this.state.goingLive || this.state.localScreen) return
+    if (!this.state.live) {
+      await this.goLive({ source: 'screen', facecam })
+      return
     }
+    const q = preset(this.state.quality)
+    const stream = await this.openScreen(q)
+    if (!stream) return
+    stream.getVideoTracks().forEach((t) => {
+      t.contentHint = 'motion'
+      // The browser's own "Stop sharing" button stops only the screen share, never the whole broadcast.
+      t.addEventListener('ended', () => this.stopScreenShare(), { once: true })
+    })
+    this.set({ localScreen: stream, notice: undefined })
+    this.links.forEach((link) => this.attachLocal(link))
+    await this.publishStreamKind()
+  }
+
+  /** Stops only the screen share. The camera, microphone and the live stream to viewers continue. */
+  stopScreenShare() {
+    const screen = this.state.localScreen
+    if (!screen) return
+    screen.getTracks().forEach((track) => {
+      track.stop()
+      this.detachTrack(track)
+    })
+    this.set({ localScreen: undefined })
+    this.links.forEach((link) => this.attachLocal(link))
+    const stillHasMedia = Boolean(this.state.localCamera?.getTracks().some((t) => t.readyState === 'live'))
+    if (stillHasMedia) void this.publishStreamKind()
+    else this.endLive()
+  }
+
+  private async openScreen(q: QualityPreset) {
+    const result = await captureScreenShare({ width: q.width, height: q.height, frameRate: q.frameRate })
+    if (!result.stream) {
+      this.set({
+        notice: result.cancelled
+          ? 'Screen share was cancelled. Pick a screen, window or tab to share and try again.'
+          : (result.error ?? 'Screen capture is not available on this device. Broadcast your camera instead.'),
+      })
+    }
+    return result.stream
   }
 
   private openMicrophone() {
@@ -465,6 +498,7 @@ export class LiveSession {
       senders: new Map(),
       remoteStreams: new Map(),
       remoteKinds: {},
+      pendingIce: [],
     }
     this.links.set(peerId, link)
 
@@ -570,25 +604,51 @@ export class LiveSession {
   private async processSignal(link: PeerLink, { type, payload }: SignalEnvelope) {
     const { pc } = link
     if (type === 'meta') {
-      link.remoteKinds = (payload as StreamMeta).streams ?? {}
+      const streams = (payload as StreamMeta)?.streams
+      if (streams && typeof streams === 'object') {
+        link.remoteKinds = streams
+        // A stream that is no longer listed (for example a stopped screen share) is gone.
+        for (const id of [...link.remoteStreams.keys()]) {
+          if (!(id in streams)) link.remoteStreams.delete(id)
+        }
+      }
       this.updateRemote(link)
       return
     }
     if (type === 'ice') {
+      const candidate = payload as RTCIceCandidateInit
+      if (!candidate || typeof candidate.candidate !== 'string') return
+      if (!pc.remoteDescription) {
+        link.pendingIce.push(candidate)
+        return
+      }
       try {
-        await pc.addIceCandidate(payload as RTCIceCandidateInit)
+        await pc.addIceCandidate(candidate)
       } catch (error) {
-        if (!link.ignoreOffer) throw error
+        if (!link.ignoreOffer) console.warn('[live] addIceCandidate failed', error)
       }
       return
     }
 
     const description = payload as RTCSessionDescriptionInit
+    if (!description || typeof description.sdp !== 'string') return
+    // A duplicate or late answer (for example after a reconnect replay) has no pending offer to attach to.
+    if (type === 'answer' && pc.signalingState !== 'have-local-offer') return
     const offerCollision = type === 'offer' && (link.makingOffer || pc.signalingState !== 'stable')
     link.ignoreOffer = !link.polite && offerCollision
     if (link.ignoreOffer) return
+    if (offerCollision && link.polite && pc.signalingState !== 'stable') {
+      await pc.setLocalDescription({ type: 'rollback' }).catch(() => undefined)
+    }
 
     await pc.setRemoteDescription(description)
+    for (const candidate of link.pendingIce.splice(0)) {
+      try {
+        await pc.addIceCandidate(candidate)
+      } catch {
+        // The peer may have left while candidates were queued.
+      }
+    }
     if (type === 'offer') {
       await pc.setLocalDescription()
       if (pc.localDescription) this.send(link.peerId, 'answer', pc.localDescription.toJSON())
@@ -597,9 +657,14 @@ export class LiveSession {
 
   private updateRemote(link: PeerLink) {
     const feed: RemoteFeed = {}
-    for (const [id, stream] of link.remoteStreams) {
-      if (!stream.getTracks().length) continue
+    for (const [id, stream] of [...link.remoteStreams]) {
+      const liveTracks = stream.getTracks().filter((t) => t.readyState === 'live')
+      if (!liveTracks.length) {
+        link.remoteStreams.delete(id)
+        continue
+      }
       const kind = link.remoteKinds[id] ?? (feed.camera ? 'screen' : 'camera')
+      if (kind === 'screen' && !liveTracks.some((t) => t.kind === 'video')) continue
       feed[kind] = stream
     }
     this.set({ remotes: { ...this.state.remotes, [link.peerId]: feed } })

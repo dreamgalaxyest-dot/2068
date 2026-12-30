@@ -133,6 +133,7 @@ export async function eraseAccount(userId: string): Promise<void> {
 
     // Unstarted, unfunded arena matches the user posted leave nothing worth keeping; they would otherwise block the delete.
     await tx.execute(sql`delete from matchmaking_queue where user_id = ${userId}`)
+    await tx.execute(sql`delete from live_stream_reactions where user_id = ${userId}`)
     await tx.execute(sql`
       delete from arena_matches m
       where m.host_id = ${userId}
