@@ -140,12 +140,19 @@ function HistoryRow({ item }: { item: FriendCallHistoryItem }) {
 export function FaceTimeHome({ viewer }: { viewer: { userId: string; tag: string; avatar: string } }) {
   const [note, setNote] = useState('')
   const [saving, setSaving] = useState(false)
-  const { data: friendsData, mutate: mutateFriends } = useSWR<FriendListsLite>('/api/friends', fetcher, { refreshInterval: 8000 })
-  const { data: historyData, mutate: mutateHistory } = useSWR<{ history: FriendCallHistoryItem[] }>('/api/facetime/calls', fetcher, {
-    refreshInterval: 6000,
+  const { data: friendsData, error: friendsError, mutate: mutateFriends } = useSWR<FriendListsLite>('/api/friends', fetcher, {
+    refreshInterval: 8000,
   })
-  const { data: settingsData, mutate: mutateSettings } = useSWR<{ settings: FriendCallSettings }>('/api/facetime/settings', fetcher)
-  const { data: blocksData, mutate: mutateBlocks } = useSWR<{ blocked: BlockedPlayer[] }>('/api/facetime/blocks', fetcher)
+  const { data: historyData, error: historyError, mutate: mutateHistory } = useSWR<{ history: FriendCallHistoryItem[] }>(
+    '/api/facetime/calls',
+    fetcher,
+    { refreshInterval: 6000 },
+  )
+  const { data: settingsData, error: settingsError, mutate: mutateSettings } = useSWR<{ settings: FriendCallSettings }>(
+    '/api/facetime/settings',
+    fetcher,
+  )
+  const { data: blocksData, error: blocksError, mutate: mutateBlocks } = useSWR<{ blocked: BlockedPlayer[] }>('/api/facetime/blocks', fetcher)
 
   const friends = friendsData?.friends ?? []
   const history = historyData?.history ?? []
@@ -241,7 +248,11 @@ export function FaceTimeHome({ viewer }: { viewer: { userId: string; tag: string
                 Refresh
               </Button>
             </div>
-            {friends.length === 0 ? (
+            {friendsError && friends.length === 0 ? (
+              <p role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 p-4 text-sm text-red-200">
+                Could not load your friends right now. Tap Refresh to try again.
+              </p>
+            ) : friends.length === 0 ? (
               <div className="flex flex-col items-start gap-2 rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
                 <p>No accepted friends yet. Add friends first, then call them here or from their profile.</p>
                 <Link href="/orbit" className={cn(buttonVariants({ variant: 'outline', size: 'sm' }))}>
@@ -283,7 +294,11 @@ export function FaceTimeHome({ viewer }: { viewer: { userId: string; tag: string
               <h2 className="font-heading text-lg font-semibold">Recent calls</h2>
               <p className="text-xs text-muted-foreground">Your private FaceTime history. Only you can see it.</p>
             </div>
-            {history.length === 0 ? (
+            {historyError && history.length === 0 ? (
+              <p role="alert" className="rounded-xl border border-red-400/30 bg-red-500/10 p-4 text-sm text-red-200">
+                Could not load your call history right now. Tap Refresh to try again.
+              </p>
+            ) : history.length === 0 ? (
               <p className="rounded-xl border border-dashed border-border p-4 text-sm text-muted-foreground">
                 No calls yet. Start one from a friend on this page, from their profile or from your Orbit chat.
               </p>
@@ -303,6 +318,13 @@ export function FaceTimeHome({ viewer }: { viewer: { userId: string; tag: string
               <Moon className="size-4 text-indigo-300" aria-hidden />
               <h2 className="font-heading text-lg font-semibold">Call preferences</h2>
             </div>
+            {settingsError || !settings ? (
+              <p role="alert" className="mb-2 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-xs text-red-200">
+                {settingsError
+                  ? 'Call preferences could not load. Tap Refresh to try again.'
+                  : 'Loading your call preferences…'}
+              </p>
+            ) : null}
             <div className="flex flex-col gap-2">
               <Toggle
                 checked={settings?.dnd ?? false}
@@ -336,7 +358,9 @@ export function FaceTimeHome({ viewer }: { viewer: { userId: string; tag: string
               <ShieldCheck className="size-4 text-emerald-300" aria-hidden />
               <h2 className="font-heading text-lg font-semibold">Blocked players</h2>
             </div>
-            {blocked.length === 0 ? (
+            {blocksError && blocked.length === 0 ? (
+              <p role="alert" className="text-sm text-red-200">Could not load your blocked list right now. Tap Refresh to try again.</p>
+            ) : blocked.length === 0 ? (
               <p className="text-sm text-muted-foreground">You have not blocked anyone. Blocked players cannot call you or receive your calls.</p>
             ) : (
               <ul className="flex flex-col gap-2">
