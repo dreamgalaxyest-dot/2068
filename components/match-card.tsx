@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { BackControl, HostControls } from '@/components/match-controls'
 import { ProgressBar } from '@/components/panel'
 import { RankBadge } from '@/components/rank-badge'
-import { BACKER_GATE, MATCH_FORMATS, MAX_BACKING, formatDollars, type PlayerMode } from '@/lib/progression'
+import { MATCH_FORMATS, formatDollars, type PlayerMode } from '@/lib/progression'
 import type { ScheduledMatch, ScheduledStatus } from '@/lib/scheduled-matches'
 import { cn } from '@/lib/utils'
 
@@ -40,7 +40,6 @@ export function MatchCard({
   backed,
   compact = false,
   mode = 'competitor',
-  remainingCents = null,
   linked = true,
   hrefBase = '/matches',
 }: {
@@ -49,7 +48,6 @@ export function MatchCard({
   backed: boolean
   compact?: boolean
   mode?: PlayerMode
-  remainingCents?: number | null
   /** Link the title to the match page; off on the match page itself. */
   linked?: boolean
   /** Route prefix for the title link; /matches keeps scheduled matches on the match ticket page. */
@@ -57,7 +55,11 @@ export function MatchCard({
 }) {
   const format = MATCH_FORMATS.find((f) => f.id === match.format)?.label ?? match.format
   const isHost = viewerId === match.hostId
-  const remaining = Math.max(0, BACKER_GATE - match.backerCount)
+  const openSlots = Math.max(0, match.playerTarget - match.players.length)
+  const limits =
+    match.maxBackingCents === null
+      ? `${formatDollars(match.minBackingCents)} – no cap`
+      : `${formatDollars(match.minBackingCents)} – ${formatDollars(match.maxBackingCents)}`
 
   return (
     <article className="flex flex-col gap-4 rounded-xl border border-border bg-secondary/30 p-4">
@@ -96,33 +98,31 @@ export function MatchCard({
       <div>
         <div className="mb-2 flex items-baseline justify-between text-sm">
           <span className="font-medium tabular-nums">
-            {match.backerCount} / {BACKER_GATE} Backers
+            {match.players.length} / {match.playerTarget} Players
           </span>
           <span className="text-muted-foreground tabular-nums">
-            {match.status === 'crowdfunding' ? `${remaining} to go` : formatDollars(match.raisedCents)}
+            {match.backerCount} {match.backerCount === 1 ? 'backer' : 'backers'} · {formatDollars(match.raisedCents)}
           </span>
         </div>
-        <ProgressBar value={match.backerCount} max={BACKER_GATE} />
+        <ProgressBar value={match.players.length} max={match.playerTarget} />
       </div>
 
       {!compact ? (
         <footer className="flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs text-muted-foreground">
-            Backing: {formatDollars(match.minBackingCents)} – {formatDollars(MAX_BACKING * 100)}
-          </span>
-          {match.status === 'crowdfunding' ? (
+          <span className="text-xs text-muted-foreground">Backing: {limits}</span>
+          {match.status === 'crowdfunding' || match.status === 'funded' ? (
             <BackControl
               matchId={match.id}
               minCents={match.minBackingCents}
+              maxCents={match.maxBackingCents}
               signedIn={viewerId !== null}
               alreadyBacked={backed}
               isHost={isHost}
               mode={mode}
-              remainingCents={remainingCents}
             />
           ) : null}
           {isHost && match.status !== 'complete' ? (
-            <HostControls matchId={match.id} status={match.status} funded={match.backerCount >= BACKER_GATE} />
+            <HostControls matchId={match.id} status={match.status} playersNeeded={openSlots} />
           ) : null}
         </footer>
       ) : null}
