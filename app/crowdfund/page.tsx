@@ -2,22 +2,19 @@ import type { Metadata } from 'next'
 import { CreateMatchForm } from '@/components/create-match-form'
 import { MatchCard } from '@/components/match-card'
 import { EmptyState, PageHeader, Panel } from '@/components/panel'
-import { DailyProgressTracker } from '@/components/daily-progress'
-import { getDailyProgress } from '@/lib/points'
 import { getViewer } from '@/lib/viewer'
 import { getBackedMatchIds, listScheduledMatches } from '@/lib/scheduled-matches'
 import { getSessionUser } from '@/lib/session'
-import { BACKER_GATE, formatDollars } from '@/lib/progression'
+import { formatDollars } from '@/lib/progression'
 
 export const metadata: Metadata = { title: 'Match Schedule & Crowdfund' }
 
 export default async function CrowdfundPage() {
   const [matches, user] = await Promise.all([listScheduledMatches(), getSessionUser()])
-  const [backed, viewer, daily] = user
-    ? await Promise.all([getBackedMatchIds(user.id, matches.map((m) => m.id)), getViewer(), getDailyProgress(user.id)])
-    : [new Set<string>(), null, null]
+  const [backed, viewer] = user
+    ? await Promise.all([getBackedMatchIds(user.id, matches.map((m) => m.id)), getViewer()])
+    : [new Set<string>(), null]
   const mode = viewer?.mode ?? 'competitor'
-  const remainingCents = viewer && daily && mode === 'competitor' ? daily.remainingCents : null
   const open = matches.filter((m) => m.status !== 'complete')
   const done = matches.filter((m) => m.status === 'complete')
   const totals = [
@@ -31,7 +28,7 @@ export default async function CrowdfundPage() {
       <PageHeader
         eyebrow="Crowdfund"
         title="Match schedule & live queue"
-        description={`Every match needs ${BACKER_GATE} backers before it can start. Back the matchups you want to watch.`}
+        description="Hosts set the player count and backing limits for every match. Back the matchups you want to watch, from $0 up."
       />
 
       <dl className="grid grid-cols-3 gap-4">
@@ -43,12 +40,6 @@ export default async function CrowdfundPage() {
         ))}
       </dl>
 
-      {daily ? (
-        <Panel title="Daily backing progress" description="Players backed, spend and what is left of your $25.00 day.">
-          <DailyProgressTracker progress={daily} mode={mode} />
-        </Panel>
-      ) : null}
-
       <Panel title="Open matches" description="Backing is paid in CloutBucks from your wallet.">
         {open.length ? (
           <div className="grid gap-4 lg:grid-cols-2">
@@ -59,7 +50,6 @@ export default async function CrowdfundPage() {
                 viewerId={user?.id ?? null}
                 backed={backed.has(m.id)}
                 mode={mode}
-                remainingCents={remainingCents}
               />
             ))}
           </div>

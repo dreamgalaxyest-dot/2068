@@ -33,6 +33,30 @@ export function CreateMatchForm() {
         </select>
       </label>
       <label className="flex flex-col gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground">Players needed to start</span>
+        <input
+          name="playerTarget"
+          type="number"
+          min={1}
+          max={100}
+          step={1}
+          inputMode="numeric"
+          placeholder="Uses the format default"
+          className={fieldClass}
+        />
+        <span className="text-xs text-muted-foreground">1v1, 2v2, 5v5 or a custom lobby size. The match unlocks Ready when it fills.</span>
+      </label>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Minimum backing ($)</span>
+          <input name="minBacking" type="number" min={0} step="0.01" inputMode="decimal" defaultValue={0} className={fieldClass} />
+        </label>
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Maximum backing ($)</span>
+          <input name="maxBacking" type="number" min={0} step="0.01" inputMode="decimal" placeholder="No cap" className={fieldClass} />
+        </label>
+      </div>
+      <label className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-muted-foreground">Start time (UTC)</span>
         <input name="startsAt" type="datetime-local" required className={fieldClass} />
       </label>
