@@ -5,7 +5,7 @@ import { TERMS_EFFECTIVE, TERMS_INTRO, TERMS_SECTIONS } from '@/lib/terms'
 
 export const metadata: Metadata = {
   title: 'Terms of Service',
-  description: 'The Terms of Service for DreamGalaxyEst, a skill-based competition and community platform for all ages.',
+  description: 'The Terms of Service for DreamGalaxyEst, a skill-based competition and creator community platform (13+ free play, 18+ for payouts and partner contracts).',
 }
 
 export default function TermsPage() {

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "prebuild": "tsx scripts/write-migration-manifest.ts",
     "start": "next start",
     "lint": "eslint .",
     "db:setup": "tsx scripts/setup-db.ts",

@@ -20,6 +20,9 @@ export type Challenge = {
   crossplay: boolean
   /** CloutBucks the host has escrowed; the challenger matches it on accept. Zero means no wager. */
   wagerCb: number
+  playersRequired: number
+  minBackingCents: number
+  maxBackingCents: number
   createdAt: string
 }
 
@@ -67,6 +70,9 @@ export async function listChallenges(limit = 40): Promise<Challenge[]> {
       backerCount: match.backerCount,
       maxBackers: match.maxBackers,
       crossplay: match.crossplay,
+      playersRequired: match.playersRequired,
+      minBackingCents: match.minBackingCents,
+      maxBackingCents: match.maxBackingCents,
       createdAt: match.createdAt.toISOString(),
     }))
   } catch (error) {

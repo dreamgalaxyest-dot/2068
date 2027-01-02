@@ -27,11 +27,15 @@ const GROUPS: { title: string; links: FooterLink[] }[] = [
 const DISCLAIMERS = [
   {
     title: 'Skill-based competition',
-    body: 'DreamGalaxyEst is a skill-based competition and community platform for all ages. Backing and crowdfunding use CloutBucks, our in-app currency, which has no cash value and is not an investment.',
+    body: 'DreamGalaxyEst is a skill-based competition and community platform. Backing and crowdfunding use CloutBucks, our free-to-earn status currency, which has no cash value, cannot be purchased with real money, cannot be cashed out, and is not an investment.',
   },
   {
-    title: 'Not for Fame',
-    body: 'Not for Fame matches award bragging rights only (#BR and #SR points) and cannot be backed.',
+    title: 'Age policy',
+    body: '13+ for free viewing and non-monetary CloutBucks status play. 18+ for Stripe payouts, 1099 partner contracts and paid creator earnings.',
+  },
+  {
+    title: 'Not for Fame & wagers',
+    body: 'Not for Fame matches award bragging rights only (#BR and #SR points) and cannot be backed. CloutBucks wagers are for status and rank progression only.',
   },
   {
     title: 'Trademarks',
@@ -51,7 +55,7 @@ export function SiteFooter() {
           <div className="flex flex-col gap-5">
             <PartnerBrands />
             <p className="max-w-sm leading-relaxed text-pretty">
-              Compete on skill, earn bragging rights and build your legacy in a community made for players of every age.
+              Compete on skill, earn bragging rights and build your legacy in a community for players 13+ (18+ for Stripe payouts and 1099 Partner contracts).
             </p>
             <div className="flex flex-col gap-3">
               <h2 className="font-display text-xs font-semibold tracking-[0.25em] text-foreground uppercase">Follow DreamGalaxyEst</h2>
@@ -81,7 +85,7 @@ export function SiteFooter() {
           </nav>
         </div>
 
-        <section aria-label="Disclosures" className="grid gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
+        <section aria-label="Disclosures" className="grid gap-px overflow-hidden rounded-2xl border border-border bg-border sm:grid-cols-2 lg:grid-cols-3">
           {DISCLAIMERS.map((d) => (
             <div key={d.title} className="bg-background/80 p-5 backdrop-blur">
               <h3 className="font-display text-xs font-semibold tracking-[0.2em] text-foreground uppercase">{d.title}</h3>
@@ -91,7 +95,7 @@ export function SiteFooter() {
         </section>
 
         <div className="flex flex-col gap-3 border-t border-border pt-6 text-xs sm:flex-row sm:items-center sm:justify-between">
-          <p>&copy; 2026 DreamGalaxyEst LLC. Established 2024. All rights reserved.</p>
+          <p>&copy; 2027 DreamGalaxyEst LLC. Established 2024. All rights reserved.</p>
           <p>
             Use of this site is subject to our{' '}
             <Link href="/terms" className="text-foreground underline-offset-4 hover:underline">

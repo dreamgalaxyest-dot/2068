@@ -4,20 +4,19 @@ import { store, isStoreConfigured } from '@/lib/db/doc-store'
 import type { DocumentData } from '@/lib/db/doc-store'
 import { rankTiers, tierForRating, type RankTier } from '@/lib/data'
 import { assertNotLocked } from '@/lib/account-lock'
-import { FORMAT_PLAYERS } from '@/lib/extra-terms'
 import { creditPointsInTx, dailyDoc } from '@/lib/points'
 import {
   BACKER_GATE,
   DAILY_CAP_CENTS,
   MATCH_FORMATS,
   MAX_BACKING,
-  TIER_MIN_BACKING,
   brPointsFor,
   formatDollars,
   toCents,
   type MatchFormat,
   type PlayerMode,
 } from '@/lib/progression'
+import { parseBackingLimits, parsePlayersRequired } from '@/lib/match-limits'
 import { hasStaffRole } from '@/lib/roles'
 import { HttpError, type SessionUser } from '@/lib/session'
 import { PLATFORM_LABELS, parseStreamUrl, type StreamSource } from '@/lib/stream-embed'
@@ -38,6 +37,9 @@ export type ScheduledMatch = {
   hostName: string
   hostTier: RankTier
   minBackingCents: number
+  maxBackingCents: number
+  /** Host-set number of players required to start (2 = 1v1, 4 = 2v2, custom up to 64). */
+  playersRequired: number
   startsAt: string
   status: ScheduledStatus
   backerCount: number
@@ -50,7 +52,16 @@ export type ScheduledMatch = {
   createdAt: string
 }
 
-export type MatchInput = { title: string; game: string; format: string; startsAt: string; streamUrl: string }
+export type MatchInput = {
+  title: string
+  game: string
+  format: string
+  startsAt: string
+  streamUrl: string
+  playersRequired: number
+  minBackingCents: number
+  maxBackingCents: number
+}
 
 export function fromDoc(id: string, d: DocumentData): ScheduledMatch {
   const tier: RankTier = rankTiers.some((t) => t.tier === d.hostTier) ? d.hostTier : 'Bronze'
@@ -68,7 +79,9 @@ export function fromDoc(id: string, d: DocumentData): ScheduledMatch {
     hostId: String(d.hostId ?? ''),
     hostName: String(d.hostName ?? ''),
     hostTier: tier,
-    minBackingCents: Number(d.minBackingCents ?? toCents(TIER_MIN_BACKING[tier])),
+    minBackingCents: Number(d.minBackingCents ?? 0),
+    maxBackingCents: Number(d.maxBackingCents ?? toCents(MAX_BACKING)),
+    playersRequired: Number.isInteger(Number(d.playersRequired)) && Number(d.playersRequired) >= 2 ? Number(d.playersRequired) : 2,
     startsAt: d.startsAt?.toDate?.().toISOString() ?? '',
     status: STATUSES.includes(d.status) ? d.status : 'crowdfunding',
     backerCount: Number(d.backerCount ?? 0),
@@ -141,7 +154,20 @@ export function validateMatchInput(raw: Record<string, unknown>): MatchInput {
   if (Number.isNaN(when.getTime()) || when.getTime() < Date.now() - 60_000) {
     throw new HttpError(400, 'Pick a start time in the future.')
   }
-  return { title, game, format, startsAt, streamUrl }
+  const players = parsePlayersRequired(raw.playersRequired, raw.customPlayers)
+  if ('error' in players) throw new HttpError(400, players.error)
+  const backing = parseBackingLimits(raw.minBacking, raw.maxBacking)
+  if ('error' in backing) throw new HttpError(400, backing.error)
+  return {
+    title,
+    game,
+    format,
+    startsAt,
+    streamUrl,
+    playersRequired: players.value,
+    minBackingCents: backing.minCents,
+    maxBackingCents: backing.maxCents,
+  }
 }
 
 function parseEmbeddableStream(url: string): StreamSource | null {
@@ -177,7 +203,9 @@ export async function createScheduledMatch(user: SessionUser, input: MatchInput,
       hostId: user.id,
       hostName: user.name,
       hostTier: tier,
-      minBackingCents: toCents(TIER_MIN_BACKING[tier]),
+      minBackingCents: input.minBackingCents,
+      maxBackingCents: input.maxBackingCents,
+      playersRequired: input.playersRequired,
       startsAt: new Date(input.startsAt),
       status: 'crowdfunding',
       backerCount: 0,
@@ -207,7 +235,7 @@ export async function joinMatch(user: SessionUser, matchId: string): Promise<voi
     if (userSnap.data()?.mode === 'fan') throw new HttpError(400, 'Switch to Competitor mode to play in a match.')
     if (match.status !== 'crowdfunding' && match.status !== 'funded') throw new HttpError(400, 'Player slots are closed for this match.')
     if (match.players.some((p) => p.id === user.id)) throw new HttpError(400, 'You are already in this match.')
-    if (match.players.length >= FORMAT_PLAYERS[match.format].max) throw new HttpError(400, 'Every player slot is taken.')
+    if (match.players.length >= match.playersRequired) throw new HttpError(400, 'Every player slot is taken.')
     const players = [...match.players, { id: user.id, name: user.name }]
     tx.update(matchRef, { players, playerIds: players.map((p) => p.id) })
   })
@@ -259,10 +287,10 @@ export async function backMatch(user: SessionUser, matchId: string, amountDollar
     if (match.status !== 'crowdfunding') throw new HttpError(400, 'This match is no longer taking opening pledges.')
     if (match.hostId === user.id) throw new HttpError(400, 'You cannot back your own match.')
     if (backerSnap.exists) throw new HttpError(400, 'You have already backed this match.')
-    if (cents < match.minBackingCents || cents > toCents(MAX_BACKING)) {
+    if (cents < match.minBackingCents || cents > match.maxBackingCents) {
       throw new HttpError(
         400,
-        `Backing for this ${match.hostTier} match is between $${(match.minBackingCents / 100).toFixed(2)} and $${MAX_BACKING.toFixed(2)}.`,
+        `Backing for this match is between $${(match.minBackingCents / 100).toFixed(2)} and $${(match.maxBackingCents / 100).toFixed(2)}.`,
       )
     }
     // Competitors can never be pushed past the daily cap; Fans back freely but their spend still credits the same ledger.
@@ -357,7 +385,7 @@ export async function setMatchStatus(user: SessionUser, matchId: string, status:
     if ((target === 'live' || target === 'funded') && match.backerCount < BACKER_GATE) {
       throw new HttpError(400, `A match needs ${BACKER_GATE} backers before it can start.`)
     }
-    const minPlayers = FORMAT_PLAYERS[match.format].min
+    const minPlayers = match.playersRequired
     if (target === 'live' && match.players.length < minPlayers) {
       throw new HttpError(400, `This match needs ${minPlayers} players before it can go live.`)
     }

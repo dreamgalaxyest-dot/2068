@@ -1,17 +1,15 @@
 import 'server-only'
-import { createHash } from 'node:crypto'
-import { store, isStoreConfigured } from '@/lib/db/doc-store'
-import type { DocumentData } from '@/lib/db/doc-store'
+import { store, isStoreConfigured, type DocumentData } from '@/lib/db/doc-store'
 import { requireStaffRole } from '@/lib/roles'
 import { HttpError, type SessionUser } from '@/lib/session'
 import { logAudit } from '@/lib/audit'
-import { verifyCurrentPassword } from '@/lib/account-deletion'
+import { getStripe, isStripeConfigured } from '@/lib/stripe-runtime'
+import { trustedRequestOrigin } from '@/lib/site-url'
 
-const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/
 const ID = /^[A-Za-z0-9]{1,64}$/
 export const MAX_PAYOUT_CENTS = 500_000
 
-export type PayoutAccount = { paypalEmail: string; linkedAt: string }
+export type PayoutAccount = { stripeAccountId: string; payoutsEnabled: boolean; detailsSubmitted: boolean; linkedAt: string }
 export type PayoutStatus = 'pending' | 'approved' | 'processing' | 'sent' | 'failed'
 export type PayoutEntry = {
   id: string
@@ -21,14 +19,15 @@ export type PayoutEntry = {
   note: string
   status: PayoutStatus
   error: string | null
-  paypalBatchId: string | null
+  transferId: string | null
   createdAt: string
 }
 
 const STATUSES: readonly PayoutStatus[] = ['pending', 'approved', 'processing', 'sent', 'failed']
 
-export function isPayPalConfigured(): boolean {
-  return Boolean(process.env.PAYPAL_CLIENT_ID && process.env.PAYPAL_CLIENT_SECRET)
+/** Payouts and creator earnings run only through Stripe & Stripe Connect. */
+export function isStripePayoutsConfigured(): boolean {
+  return isStripeConfigured()
 }
 
 function requireDb() {
@@ -36,29 +35,73 @@ function requireDb() {
   return store()
 }
 
-/**
- * Bank accounts are linked inside PayPal; Dream Galaxy only stores the PayPal email that receives the
- * weekly payout, never any bank numbers.
- */
+const iso = (d: DocumentData | undefined) => d?.linkedAt?.toDate?.().toISOString() ?? ''
+
+/** Reads the user's Stripe Connect account. Legacy payout fields are ignored. */
 export async function getPayoutAccount(userId: string): Promise<PayoutAccount | null> {
   if (!isStoreConfigured()) return null
-  const d = (await store().collection('payoutAccounts').doc(userId).get()).data()
-  if (!d || typeof d.paypalEmail !== 'string') return null
-  return { paypalEmail: d.paypalEmail, linkedAt: d.linkedAt?.toDate?.().toISOString() ?? '' }
+  const doc = (await store().collection('payoutAccounts').doc(userId).get()).data()
+  const accountId = typeof doc?.stripeAccountId === 'string' ? doc.stripeAccountId : null
+  if (!accountId) return null
+  return {
+    stripeAccountId: accountId,
+    payoutsEnabled: doc?.payoutsEnabled === true,
+    detailsSubmitted: doc?.detailsSubmitted === true,
+    linkedAt: iso(doc),
+  }
 }
 
-/** Changing where money is sent requires the current password, so a stolen session alone cannot redirect payouts. */
-export async function linkPayoutAccount(user: SessionUser, rawEmail: unknown, password: unknown): Promise<void> {
-  const email = typeof rawEmail === 'string' ? rawEmail.trim().toLowerCase() : ''
-  if (!EMAIL.test(email) || email.length > 254) throw new HttpError(400, 'Enter the email address of your PayPal account.')
+/** Creates (once) a Stripe Connect Express account and returns a fresh onboarding link. */
+export async function startStripeConnectOnboarding(user: SessionUser): Promise<{ url: string }> {
   const db = requireDb()
-  await verifyCurrentPassword(password)
-  await db.collection('payoutAccounts').doc(user.id).set({ userId: user.id, paypalEmail: email, linkedAt: new Date() })
-  await logAudit(user, 'payout.account_link', { userId: user.id })
+  const stripe = await getStripe()
+  const ref = db.collection('payoutAccounts').doc(user.id)
+  const existing = (await ref.get()).data()
+  let accountId = typeof existing?.stripeAccountId === 'string' ? existing.stripeAccountId : null
+  if (!accountId) {
+    const account = await stripe.accounts.create(
+      { type: 'express', email: user.email, metadata: { userId: user.id }, capabilities: { transfers: { requested: true } } },
+      { idempotencyKey: `connect-account:${user.id}` },
+    )
+    accountId = account.id
+    await ref.set({ userId: user.id, stripeAccountId: account.id, linkedAt: new Date() }, { merge: true })
+  }
+  const origin = await trustedRequestOrigin()
+  const link = await stripe.accountLinks.create({
+    account: accountId,
+    type: 'account_onboarding',
+    refresh_url: `${origin}/partners/activate?connect=refresh`,
+    return_url: `${origin}/partners/activate?connect=return`,
+  })
+  return { url: link.url }
+}
+
+/** Refreshes cached Connect status from Stripe. 18+ and a completed 1099 tax profile are required by Stripe. */
+export async function refreshConnectStatus(user: SessionUser): Promise<PayoutAccount | null> {
+  const account = await getPayoutAccount(user.id)
+  if (!account) return null
+  const stripe = await getStripe()
+  const remote = await stripe.accounts.retrieve(account.stripeAccountId)
+  await requireDb()
+    .collection('payoutAccounts')
+    .doc(user.id)
+    .set(
+      { payoutsEnabled: remote.payouts_enabled === true, detailsSubmitted: remote.details_submitted === true, updatedAt: new Date() },
+      { merge: true },
+    )
+  return getPayoutAccount(user.id)
 }
 
 export async function unlinkPayoutAccount(user: SessionUser): Promise<void> {
-  await requireDb().collection('payoutAccounts').doc(user.id).delete()
+  const db = requireDb()
+  const ref = db.collection('payoutAccounts').doc(user.id)
+  const data = (await ref.get()).data()
+  // Keeps the Stripe Connect account id so onboarding history is not lost; clears cached status.
+  if (typeof data?.stripeAccountId === 'string') {
+    await ref.set({ payoutsEnabled: false, detailsSubmitted: false, updatedAt: new Date() }, { merge: true })
+  } else {
+    await ref.delete()
+  }
 }
 
 function entryFrom(id: string, d: DocumentData): PayoutEntry {
@@ -70,7 +113,7 @@ function entryFrom(id: string, d: DocumentData): PayoutEntry {
     note: String(d.note ?? ''),
     status: STATUSES.find((s) => s === d.status) ?? 'pending',
     error: typeof d.error === 'string' ? d.error : null,
-    paypalBatchId: typeof d.paypalBatchId === 'string' ? d.paypalBatchId : null,
+    transferId: typeof d.transferId === 'string' ? d.transferId : typeof d.stripeTransferId === 'string' ? d.stripeTransferId : null,
     createdAt: d.createdAt?.toDate?.().toISOString() ?? '',
   }
 }
@@ -128,38 +171,25 @@ export async function reviewPayout(actor: SessionUser, id: string, to: 'approved
   await logAudit(actor, `payout.${to}`, { id })
 }
 
-async function paypalToken(base: string): Promise<string> {
-  const basic = Buffer.from(`${process.env.PAYPAL_CLIENT_ID}:${process.env.PAYPAL_CLIENT_SECRET}`).toString('base64')
-  const res = await fetch(`${base}/v1/oauth2/token`, {
-    method: 'POST',
-    headers: { Authorization: `Basic ${basic}`, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: 'grant_type=client_credentials',
-  })
-  if (!res.ok) throw new Error(`PayPal auth failed (${res.status})`)
-  return String((await res.json()).access_token)
-}
-
 export type PayoutRun = { skipped?: string; submitted: number; held: number; batchId?: string }
 
 /**
- * Sends approved payouts through PayPal Payouts. Entries are claimed atomically before the API call, the
- * batch id is derived from the claimed ids so a retry cannot pay the same set twice, and players without a
- * linked PayPal account or verified identity stay approved until they finish setup.
+ * Sends approved payouts as Stripe Connect transfers. Entries are claimed atomically before the API call,
+ * and each transfer uses the payout id as its idempotency key so a retry cannot pay twice. Players without
+ * an enabled Stripe Connect account (onboarding and 1099 tax details incomplete) stay approved.
  */
 export async function runPayouts(): Promise<PayoutRun> {
-  if (!isPayPalConfigured()) return { skipped: 'PayPal credentials are not configured.', submitted: 0, held: 0 }
+  if (!isStripePayoutsConfigured()) return { skipped: 'Stripe credentials are not configured.', submitted: 0, held: 0 }
   const db = requireDb()
+  const stripe = await getStripe()
   const approved = await db.collection('payouts').where('status', '==', 'approved').limit(200).get()
 
-  const ready: { id: string; email: string; cents: number; note: string }[] = []
+  const ready: { id: string; accountId: string; cents: number; note: string }[] = []
   let held = 0
   for (const doc of approved.docs) {
     const d = doc.data()
-    const [account, profile] = await Promise.all([
-      getPayoutAccount(String(d.userId)),
-      db.collection('users').doc(String(d.userId)).get(),
-    ])
-    if (!account || profile.data()?.kycStatus !== 'verified') {
+    const account = await getPayoutAccount(String(d.userId))
+    if (!account || !account.payoutsEnabled) {
       held++
       continue
     }
@@ -169,78 +199,37 @@ export async function runPayouts(): Promise<PayoutRun> {
       tx.update(doc.ref, { status: 'processing', updatedAt: new Date() })
       return true
     })
-    if (claimed) ready.push({ id: doc.id, email: account.paypalEmail, cents: Number(d.amountCents), note: String(d.note ?? '') })
+    if (claimed) ready.push({ id: doc.id, accountId: account.stripeAccountId, cents: Number(d.amountCents), note: String(d.note ?? '') })
   }
   if (!ready.length) return { submitted: 0, held }
 
-  const base = process.env.PAYPAL_ENV === 'sandbox' ? 'https://api-m.sandbox.paypal.com' : 'https://api-m.paypal.com'
-  const batchId = `dg-${createHash('sha256')
-    .update(ready.map((r) => r.id).sort().join(','))
-    .digest('hex')
-    .slice(0, 24)}`
-  // Re-queue only entries still claimed by this run, so a concurrent manual review is never overwritten.
-  const revert = (error: string) =>
-    Promise.all(
-      ready.map((r) => {
-        const ref = db.collection('payouts').doc(r.id)
-        return db.runTransaction(async (tx) => {
-          const fresh = await tx.get(ref)
-          if (fresh.data()?.status !== 'processing') return
-          tx.update(ref, { status: 'approved', error, updatedAt: new Date() })
-        })
-      }),
-    )
-
-  // The request may have reached PayPal, so entries stay "processing" until someone checks PayPal.
-  const holdForReview = () =>
-    Promise.all(
-      ready.map((r) =>
-        db.collection('payouts').doc(r.id).update({ error: 'Outcome unknown. Check PayPal before re-queueing.', updatedAt: new Date() }),
-      ),
-    )
-
-  try {
-    const token = await paypalToken(base)
-    const res = await fetch(`${base}/v1/payments/payouts`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sender_batch_header: { sender_batch_id: batchId, email_subject: 'Your Dream Galaxy EST payout' },
-        items: ready.map((r) => ({
-          recipient_type: 'EMAIL',
-          receiver: r.email,
-          amount: { value: (r.cents / 100).toFixed(2), currency: 'USD' },
-          note: r.note || 'Dream Galaxy EST weekly payout',
-          sender_item_id: r.id,
-        })),
-      }),
-    })
-    if (!res.ok) {
-      const name = String((await res.json().catch(() => null))?.name ?? '')
-      // A 5xx or a duplicate batch id means PayPal may already hold this batch. Re-queueing it would pay twice,
-      // so only a definitive client-side rejection returns the entries to "approved".
-      const definitive = (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 422 || res.status === 429) &&
-        name !== 'DUPLICATE_BATCH_ID'
-      if (!definitive) {
-        console.error('[payouts] batch outcome unknown', res.status, name)
-        await holdForReview()
-        throw new HttpError(502, 'PayPal did not confirm the batch. Payouts are held for review.')
+  let sent = 0
+  for (const r of ready) {
+    const ref = db.collection('payouts').doc(r.id)
+    try {
+      const transfer = await stripe.transfers.create(
+        {
+          amount: r.cents,
+          currency: 'usd',
+          destination: r.accountId,
+          description: r.note || 'Dream Galaxy EST payout',
+          metadata: { payoutId: r.id },
+        },
+        { idempotencyKey: `payout:${r.id}` },
+      )
+      await ref.update({ status: 'sent', transferId: transfer.id, error: null, updatedAt: new Date() })
+      sent++
+    } catch (error) {
+      const status = (error as { statusCode?: number; type?: string } | null)?.statusCode
+      // Only a definitive 4xx refusal proves no transfer exists. Other failures stay "processing" for review.
+      if (status && status >= 400 && status < 500 && status !== 408 && status !== 429) {
+        await ref.update({ status: 'approved', error: `Stripe refused the transfer (${status}).`, updatedAt: new Date() })
+        held++
+      } else {
+        console.error('[payouts] transfer outcome unknown', status)
+        await ref.update({ error: 'Outcome unknown. Check Stripe before re-queueing.', updatedAt: new Date() })
       }
-      await revert(`PayPal rejected the batch (${res.status})`)
-      return { submitted: 0, held: held + ready.length, batchId }
     }
-    const paypalBatchId = String((await res.json()).batch_header?.payout_batch_id ?? batchId)
-    await Promise.all(
-      ready.map((r) =>
-        db.collection('payouts').doc(r.id).update({ status: 'sent', paypalBatchId, error: null, updatedAt: new Date() }),
-      ),
-    )
-    return { submitted: ready.length, held, batchId: paypalBatchId }
-  } catch (error) {
-    // Already held and reported above; rethrowing keeps the catch from repeating the writes.
-    if (error instanceof HttpError) throw error
-    console.error('[payouts] batch outcome unknown', error)
-    await holdForReview()
-    throw new HttpError(502, 'PayPal could not be reached. Payouts are held for review.')
   }
+  return { submitted: sent, held }
 }

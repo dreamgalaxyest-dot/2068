@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { AdSlot } from '@/components/ad-slot'
 import { PageHeader, Panel } from '@/components/panel'
 import { NewsList } from '@/components/news-list'
 import { buttonVariants } from '@/components/ui/button'
@@ -26,9 +27,11 @@ export default async function NewsPage() {
           Open news editor
         </Link>
       ) : null}
+      <AdSlot format="horizontal" />
       <Panel>
         <NewsList items={items} detailed />
       </Panel>
+      <AdSlot format="rectangle" />
     </div>
   )
 }

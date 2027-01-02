@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import { redirect } from 'next/navigation'
 import { PayoutCreateForm, PayoutReviewButton, RunPayoutsButton } from '@/components/admin-controls'
 import { EmptyState, PageHeader, Panel } from '@/components/panel'
-import { isPayPalConfigured, listPayouts } from '@/lib/payouts'
+import { isStripePayoutsConfigured, listPayouts } from '@/lib/payouts'
 import { hasStaffRole } from '@/lib/roles'
 import { getSessionUser } from '@/lib/session'
 
@@ -22,21 +22,21 @@ export default async function AdminPayoutsPage() {
     )
   }
   const payouts = await listPayouts().catch(() => [])
-  const paypal = isPayPalConfigured()
+  const stripeReady = isStripePayoutsConfigured()
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-6">
       <PageHeader
         eyebrow="Admin"
         title="Payouts"
-        description="Approved payouts are sent every Friday. Players without a linked PayPal account or verified identity are held."
+        description="Approved payouts are sent every Friday through Stripe Connect. Players without an enabled Stripe Connect payout account or verified identity are held."
       />
       <Panel title="Queue a payout">
         <PayoutCreateForm />
       </Panel>
       <Panel
         title="Payout queue"
-        description={paypal ? 'PayPal is connected.' : 'PayPal credentials are not set, so approved payouts will wait.'}
+        description={stripeReady ? 'Stripe is connected. Payouts are sent by Stripe Connect transfer.' : 'Stripe credentials are not set, so approved payouts will wait.'}
       >
         <div className="flex flex-col gap-4">
           {payouts.length ? (

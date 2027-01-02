@@ -13,7 +13,7 @@ import { EmptyState, PageHeader, Panel } from '@/components/panel'
 import { RankBadge } from '@/components/rank-badge'
 import { getAccountLock } from '@/lib/account-lock'
 import { listMatchOffers } from '@/lib/extra-backing'
-import { FORMAT_PLAYERS, interestCapFor } from '@/lib/extra-terms'
+import { interestCapFor } from '@/lib/extra-terms'
 import { resolveMatchPage } from '@/lib/match-page'
 import { getDailyProgress } from '@/lib/points'
 import { formatDollars } from '@/lib/progression'
@@ -215,7 +215,7 @@ async function ScheduledMatchDetail({
   const remainingCents = viewer && daily && mode === 'competitor' ? daily.remainingCents : null
   const isPlayer = !!user && match.players.some((p) => p.id === user.id)
   const isHost = user?.id === match.hostId
-  const slots = FORMAT_PLAYERS[match.format]
+  const slots = { min: match.playersRequired, max: match.playersRequired }
   const slotsOpen = match.status === 'crowdfunding' || match.status === 'funded'
   const full = match.players.length >= slots.max
   const live = match.status === 'live'

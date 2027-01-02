@@ -3,10 +3,8 @@ import { FieldValue } from '@/lib/db/doc-store'
 import { store, isStoreConfigured } from '@/lib/db/doc-store'
 import type { DocumentData } from '@/lib/db/doc-store'
 import { rankTiers, type RankTier } from '@/lib/data'
-import {
-  EXTRA_MAX_SHARE_CENTS,
+import { EXTRA_MAX_SHARE_CENTS,
   EXTRA_MIN_SHARE_CENTS,
-  FORMAT_PLAYERS,
   MAX_PENDING_OFFERS_PER_BACKER,
   MS_PER_DAY,
   OFFER_TTL_MS,
@@ -160,8 +158,15 @@ export async function createOffer(user: SessionUser, matchId: string, input: Off
   if (!matchSnap.exists) throw new HttpError(404, 'Match not found.')
   const match = matchFromDoc(matchSnap.id, matchSnap.data() ?? {})
   if (match.status !== 'live') throw new HttpError(400, 'Extra backing opens once the match is live.')
-  if (match.players.length < FORMAT_PLAYERS[match.format].min) throw new HttpError(400, 'This match is still waiting for its players.')
+  if (match.players.length < match.playersRequired) throw new HttpError(400, 'This match is still waiting for its players.')
   if (match.players.some((p) => p.id === user.id)) throw new HttpError(400, 'Players cannot extra-back their own match.')
+  // Extra backing must stay inside the host's custom Min/Max backing limits.
+  if (input.shareCents < match.minBackingCents || input.shareCents > match.maxBackingCents) {
+    throw new HttpError(
+      400,
+      `Extra backing for this match must be between ${formatDollars(match.minBackingCents)} and ${formatDollars(match.maxBackingCents)} per player.`,
+    )
+  }
 
   const mode: PlayerMode = userSnap.data()?.mode === 'fan' ? 'fan' : 'competitor'
   const tier = await getViewerTier(user)

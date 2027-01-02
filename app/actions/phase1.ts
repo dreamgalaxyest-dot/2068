@@ -85,6 +85,10 @@ export async function createMatchAction(_prev: ActionState, formData: FormData):
       format: field(formData, 'format'),
       startsAt: field(formData, 'startsAt'),
       streamUrl: field(formData, 'streamUrl'),
+      playersRequired: field(formData, 'playersRequired'),
+      customPlayers: field(formData, 'customPlayers'),
+      minBacking: field(formData, 'minBacking'),
+      maxBacking: field(formData, 'maxBacking'),
     })
     const tier = await getViewerTier(user)
     const id = await createScheduledMatch(user, input, tier)

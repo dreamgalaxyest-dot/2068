@@ -1,10 +1,10 @@
+import { Lock } from 'lucide-react'
 import { PaymentLinkButton } from '@/components/payment-link-button'
 import { cn } from '@/lib/utils'
 
 export const BUY_BUTTONS = {
   thirtyDay: 'buy_btn_1UqMO3KDcRBB7ZFw8EKPPmwF',
   annual: 'buy_btn_1UqMPxKDcRBB7ZFwiM4Ry1hP',
-  cloutbucks: 'buy_btn_1UqMS9KDcRBB7ZFweI4ez4NJ',
 } as const
 
 function ControllerGlyphs() {
@@ -27,19 +27,23 @@ export function PassCard({
   buyButtonId,
   buttonLabel,
   featured,
+  locked,
+  badge,
   className,
 }: {
   eyebrow: string
   title: string
   price: string
   detail: string
-  buyButtonId: string
+  buyButtonId?: string
   buttonLabel: string
   featured?: boolean
+  locked?: boolean
+  badge?: string
   className?: string
 }) {
   return (
-    <article className={cn('ps-controller flex flex-col gap-5 p-6', featured && 'md:-translate-y-1', className)}>
+    <article className={cn('ps-controller flex flex-col gap-5 p-6', featured && 'md:-translate-y-1', locked && 'opacity-80', className)}>
       <header className="flex items-start justify-between gap-4">
         <div>
           <p className="font-display text-[11px] font-semibold tracking-[0.25em] text-accent uppercase">{eyebrow}</p>
@@ -51,45 +55,45 @@ export function PassCard({
         <p className="font-display text-4xl font-bold tabular-nums">{price}</p>
         <p className="mt-1 text-sm text-pretty text-muted-foreground">{detail}</p>
       </div>
-      <PaymentLinkButton className="mt-auto" buyButtonId={buyButtonId} label={buttonLabel} price={price} />
+      {badge ? (
+        <p className="rounded-lg border border-gold/40 bg-gold/10 px-3 py-2 text-[11px] font-semibold tracking-wide text-gold uppercase">
+          {badge}
+        </p>
+      ) : null}
+      {locked ? (
+        <p className="mt-auto flex items-center justify-center gap-2 rounded-lg border border-border bg-secondary/40 px-4 py-3 text-sm font-semibold text-muted-foreground">
+          <Lock className="size-4" aria-hidden="true" />
+          {buttonLabel}
+        </p>
+      ) : buyButtonId ? (
+        <PaymentLinkButton className="mt-auto" buyButtonId={buyButtonId} label={buttonLabel} price={price} />
+      ) : null}
     </article>
   )
 }
 
+/** The existing $30 / $100 Stripe checkout cards, re-labelled as the DGE Partner Passes. */
 export function PlatformPasses() {
   return (
     <div className="grid gap-5 md:grid-cols-2">
       <PassCard
-        eyebrow="30 days"
-        title="30-Day DG Platform Pass"
-        price="$30"
-        detail="Full competitive access for 30 days. Flexible and easy to renew."
+        eyebrow="$400/mo Performance Tier"
+        title="DGE Monthly Partner Pass"
+        price="$30/mo"
+        detail="Monthly partner seat billing. Re-qualified every 30 days against the roster minimums."
         buyButtonId={BUY_BUTTONS.thirtyDay}
-        buttonLabel="Get 30-day pass"
+        buttonLabel="Activate monthly partner pass"
       />
       <PassCard
-        eyebrow="Best value"
-        title="Annual DG Platform Pass"
-        price="$100"
-        detail="A full year of competitive access at the lowest price per month."
-        buyButtonId={BUY_BUTTONS.annual}
-        buttonLabel="Get annual pass"
+        eyebrow="$4,800/yr Tier"
+        title="DGE Elite Annual Partner Pass"
+        price="$100/yr"
+        detail="Elite annual partner seat. Invite-only until the next platform milestone."
+        badge="LOCKED / INVITE-ONLY UNTIL PLATFORM MILESTONE"
+        locked
+        buttonLabel="Locked · Invite-only until platform milestone"
         featured
       />
     </div>
-  )
-}
-
-export function CloutBucksPurchase() {
-  return (
-    <PassCard
-      eyebrow="CloutBucks"
-      title="1,000 CloutBucks"
-      price="$100"
-      detail="Add 1,000 CloutBucks to your wallet. Use them across Clout Books and Bragging Rights."
-      buyButtonId={BUY_BUTTONS.cloutbucks}
-      buttonLabel="Add CloutBucks"
-      className="max-w-md"
-    />
   )
 }

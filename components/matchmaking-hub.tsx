@@ -8,6 +8,7 @@ import { WagerField } from '@/components/matches/wager-field'
 import { Modal } from '@/components/ui/modal'
 import { DailyQuotaTracker } from '@/components/quota/daily-quota-tracker'
 import { formatTierMinimumCb, OFFICIAL_TIERS, officialTierName, tierRankOf } from '@/lib/tiers'
+import { MAX_BACKING_DOLLARS, PLAYER_COUNT_PRESETS, playersRequiredLabel, wagerMaxCbForBackingDollars } from '@/lib/match-limits'
 import type { Challenge } from '@/lib/arena/challenges'
 import type { ArenaGenre, ArenaPlatform, ArenaRankTier } from '@/lib/db/schema'
 import { cn } from '@/lib/utils'
@@ -135,7 +136,7 @@ function ChallengeCard({ challenge, viewerId, viewerTier }: { challenge: Challen
             {challenge.verifiedOnPlatform ? <BadgeCheck className="size-4 shrink-0 text-primary" aria-label={`Verified ${platformLabel(challenge.platform)} account`} /> : null}
           </p>
           <p className="text-xs text-muted-foreground">
-            {TIER_LABEL(challenge.tier)} · {challenge.rating.toLocaleString()} pts · min back {formatTierMinimumCb(challenge.tier)}
+            {TIER_LABEL(challenge.tier)} · {challenge.rating.toLocaleString()} pts
           </p>
         </div>
         <span
@@ -170,6 +171,10 @@ function ChallengeCard({ challenge, viewerId, viewerTier }: { challenge: Challen
         </p>
       ) : null}
 
+      <p className="text-xs text-muted-foreground">
+        {playersRequiredLabel(challenge.playersRequired)} required to start · Backing ${(challenge.minBackingCents / 100).toFixed(2)}–${(challenge.maxBackingCents / 100).toFixed(2)}
+      </p>
+
       <BackingMeter backers={challenge.backerCount} max={challenge.maxBackers} />
 
       {error ? (
@@ -198,7 +203,7 @@ function ChallengeCard({ challenge, viewerId, viewerTier }: { challenge: Challen
           href={`/matches/${challenge.id}`}
           className="flex h-10 flex-1 items-center justify-center rounded-lg border border-border text-sm font-semibold hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          Back Match · {formatTierMinimumCb(challenge.tier)}+
+          Back Match · ${(challenge.minBackingCents / 100).toFixed(2)}–${(challenge.maxBackingCents / 100).toFixed(2)}
         </Link>
       </div>
     </article>
@@ -223,6 +228,10 @@ function PostChallengeModal({
   const [crossplay, setCrossplay] = useState(false)
   const [tagline, setTagline] = useState('')
   const [wager, setWager] = useState(0)
+  const [playersChoice, setPlayersChoice] = useState('1v1')
+  const [customPlayers, setCustomPlayers] = useState('')
+  const [minBacking, setMinBacking] = useState('0')
+  const [maxBacking, setMaxBacking] = useState('10')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -238,7 +247,18 @@ function PostChallengeModal({
       const res = await fetch('/api/arena/matches', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ mode: '1v1', genre, platform, gameTitle, crossplay, wagerCloutbucks: wager }),
+        body: JSON.stringify({
+          mode: '1v1',
+          genre,
+          platform,
+          gameTitle,
+          crossplay,
+          wagerCloutbucks: wager,
+          playersRequired: playersChoice,
+          customPlayers: customPlayers,
+          minBackingDollars: minBacking,
+          maxBackingDollars: maxBacking,
+        }),
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data?.error?.message ?? data?.error ?? 'Could not post your challenge.')
@@ -290,7 +310,51 @@ function PostChallengeModal({
           <label htmlFor={`${uid}-tag`} className="text-sm font-medium">Callout tagline <span className="font-normal text-muted-foreground">(optional)</span></label>
           <input id={`${uid}-tag`} value={tagline} onChange={(e) => setTagline(e.target.value)} maxLength={40} placeholder="Run it back, no excuses" className={field} />
         </div>
-        <WagerField value={wager} onChange={setWager} disabled={pending} />
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={`${uid}-players`} className="text-sm font-medium">Player count required to start</label>
+          <select id={`${uid}-players`} value={playersChoice} onChange={(e) => setPlayersChoice(e.target.value)} className={field}>
+            {PLAYER_COUNT_PRESETS.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.label} ({p.players} players)
+              </option>
+            ))}
+            <option value="custom">Custom size</option>
+          </select>
+          {playersChoice === 'custom' ? (
+            <input
+              aria-label="Custom players required to start"
+              type="number"
+              min={2}
+              max={64}
+              required
+              value={customPlayers}
+              onChange={(e) => setCustomPlayers(e.target.value)}
+              placeholder="Players required to start (2–64)"
+              className={field}
+            />
+          ) : null}
+        </div>
+        <fieldset className="grid grid-cols-2 gap-3">
+          <legend className="mb-1.5 text-sm font-medium">Custom backing limits ($)</legend>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-muted-foreground">Minimum backing ($)</span>
+            <input type="number" min={0} max={MAX_BACKING_DOLLARS} step="0.01" required value={minBacking} onChange={(e) => setMinBacking(e.target.value)} className={field} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs text-muted-foreground">Maximum backing ($)</span>
+            <input type="number" min={0} max={MAX_BACKING_DOLLARS} step="0.01" required value={maxBacking} onChange={(e) => setMaxBacking(e.target.value)} className={field} />
+          </label>
+        </fieldset>
+        <WagerField
+          value={wager}
+          onChange={setWager}
+          disabled={pending}
+          currentTier={viewerTier}
+          max={wagerMaxCbForBackingDollars(Number(maxBacking))}
+        />
+        <p className="text-xs text-muted-foreground">
+          CloutBucks wagers must stay inside your backing limits (2 CB = $1).
+        </p>
         {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
         <button
           type="submit"

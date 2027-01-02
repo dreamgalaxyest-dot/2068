@@ -12,7 +12,7 @@ import { QUOTA_TOTAL_CENTS, QUOTA_UNIQUE_PLAYERS } from '@/lib/tiers'
 const SNOOZE_KEY = 'dg-quota-snooze-until'
 const FIRST_DELAY_MS = 20_000
 const SNOOZE_MS = 10 * 60_000
-const QUIET_ROUTES = ['/billing', '/sign-in', '/sign-up', '/forgot-password', '/reset-password', '/onboarding', '/admin']
+const QUIET_ROUTES = ['/partners', '/billing', '/sign-in', '/sign-up', '/forgot-password', '/reset-password', '/onboarding', '/admin']
 
 /**
  * Non-blocking reminder that reappears every few minutes while today's mandatory backing is unfinished.

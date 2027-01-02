@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { setCancelAtPeriodEnd } from '@/lib/billing'
 import { refreshIdentity, startIdentityCheck } from '@/lib/kyc'
-import { linkPayoutAccount, unlinkPayoutAccount } from '@/lib/payouts'
+import { refreshConnectStatus, startStripeConnectOnboarding, unlinkPayoutAccount } from '@/lib/payouts'
 import { HttpError, requireUser } from '@/lib/session'
 import { trustedRequestOrigin } from '@/lib/site-url'
 
@@ -15,7 +15,7 @@ function fail(error: unknown): { error: string } {
   return { error: 'Something went wrong. Please try again.' }
 }
 
-const refresh = () => revalidatePath('/billing')
+const refresh = () => revalidatePath('/partners/activate')
 
 export async function cancelSubscriptionAction(cancel: boolean): Promise<BillingState> {
   try {
@@ -27,9 +27,20 @@ export async function cancelSubscriptionAction(cancel: boolean): Promise<Billing
   }
 }
 
-export async function linkPayoutAction(_prev: BillingState, formData: FormData): Promise<BillingState> {
+/** Starts Stripe Connect Express onboarding so creator payouts and 1099 tax details stay in Stripe. */
+export async function startStripePayoutAction(): Promise<{ url: string } | { error: string }> {
   try {
-    await linkPayoutAccount(await requireUser(), formData.get('paypalEmail'), formData.get('password'))
+    const url = await startStripeConnectOnboarding(await requireUser())
+    refresh()
+    return url
+  } catch (error) {
+    return fail(error)
+  }
+}
+
+export async function refreshPayoutStatusAction(): Promise<BillingState> {
+  try {
+    await refreshConnectStatus(await requireUser())
     refresh()
     return { ok: true }
   } catch (error) {
@@ -50,7 +61,7 @@ export async function unlinkPayoutAction(): Promise<BillingState> {
 export async function startIdentityAction(): Promise<{ url: string } | { error: string }> {
   try {
     const user = await requireUser()
-    const url = await startIdentityCheck(user, `${await trustedRequestOrigin()}/billing?identity=return`)
+    const url = await startIdentityCheck(user, `${await trustedRequestOrigin()}/partners/activate?identity=return`)
     refresh()
     return { url }
   } catch (error) {

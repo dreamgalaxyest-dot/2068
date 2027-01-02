@@ -1,9 +1,10 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useActionState, useState } from 'react'
 import { Check, Loader2 } from 'lucide-react'
 import { createMatchAction, type ActionState } from '@/app/actions/phase1'
 import { Button } from '@/components/ui/button'
+import { MAX_BACKING_DOLLARS, PLAYER_COUNT_PRESETS } from '@/lib/match-limits'
 import { MATCH_FORMATS } from '@/lib/progression'
 
 const fieldClass =
@@ -11,6 +12,7 @@ const fieldClass =
 
 export function CreateMatchForm() {
   const [state, action, pending] = useActionState<ActionState, FormData>(createMatchAction, {})
+  const [playersChoice, setPlayersChoice] = useState('1v1')
 
   return (
     <form action={action} className="grid gap-4 sm:grid-cols-2">
@@ -31,6 +33,38 @@ export function CreateMatchForm() {
             </option>
           ))}
         </select>
+      </label>
+      <label className="flex flex-col gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground">Player count required to start</span>
+        <select
+          name="playersRequired"
+          className={fieldClass}
+          value={playersChoice}
+          onChange={(e) => setPlayersChoice(e.target.value)}
+        >
+          {PLAYER_COUNT_PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label} ({p.players} players)
+            </option>
+          ))}
+          <option value="custom">Custom size</option>
+        </select>
+      </label>
+      {playersChoice === 'custom' ? (
+        <label className="flex flex-col gap-1.5">
+          <span className="text-xs font-medium text-muted-foreground">Custom players required to start (2–64)</span>
+          <input name="customPlayers" type="number" min={2} max={64} required placeholder="8" className={fieldClass} />
+        </label>
+      ) : (
+        <div aria-hidden="true" className="hidden" />
+      )}
+      <label className="flex flex-col gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground">Minimum backing ($)</span>
+        <input name="minBacking" type="number" min={0} max={MAX_BACKING_DOLLARS} step="0.01" required defaultValue={0} className={fieldClass} />
+      </label>
+      <label className="flex flex-col gap-1.5">
+        <span className="text-xs font-medium text-muted-foreground">Maximum backing ($)</span>
+        <input name="maxBacking" type="number" min={0} max={MAX_BACKING_DOLLARS} step="0.01" required defaultValue={10} className={fieldClass} />
       </label>
       <label className="flex flex-col gap-1.5">
         <span className="text-xs font-medium text-muted-foreground">Start time (UTC)</span>

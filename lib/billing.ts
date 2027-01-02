@@ -193,7 +193,7 @@ async function notifyMembership(userId: string, status: string, rejection: strin
       ? { title: 'Membership card declined', message: rejection || 'Only Visa debit or prepaid cards are accepted.' }
       : MEMBERSHIP_NOTICE[status]
   if (!notice) return
-  await createNotifications([{ userId, type: 'membership', ...notice, link: '/billing' }])
+  await createNotifications([{ userId, type: 'membership', ...notice, link: '/partners/activate' }])
 }
 
 async function customerFor(user: SessionUser, existing: string | undefined): Promise<string> {

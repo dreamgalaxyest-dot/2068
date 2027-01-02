@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { Coins, Crown, Radar, Swords, Trophy, Video } from 'lucide-react'
 import { CommandCard } from '@/components/command-card'
 import { HomeGameVotes } from '@/components/home-game-votes'
+import { DailyLeaders } from '@/components/predictions/daily-leaders'
 import { DailyQuotaTracker } from '@/components/quota/daily-quota-tracker'
 import { QueueRadar } from '@/components/queue-radar'
 import { RankBadge } from '@/components/rank-badge'
@@ -68,6 +69,8 @@ export default async function CosmicArenaPage() {
       </section>
 
       <HomeGameVotes viewer={viewer} />
+
+      <DailyLeaders limit={5} />
 
       <div className="grid gap-6 md:grid-cols-2">
         <CommandCard

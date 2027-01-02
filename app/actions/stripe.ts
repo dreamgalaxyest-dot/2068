@@ -87,8 +87,8 @@ export async function startHostedCheckout(productId: string): Promise<StartHoste
           metadata: { userId: user.id, plan: product.id },
           ...(remainingDays >= 2 ? { trial_period_days: remainingDays } : {}),
         },
-        success_url: `${origin}/billing?checkout=success`,
-        cancel_url: `${origin}/billing?checkout=cancelled`,
+        success_url: `${origin}/partners/activate?checkout=success`,
+        cancel_url: `${origin}/partners/activate?checkout=cancelled`,
       },
       { idempotencyKey },
     )
