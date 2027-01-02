@@ -771,3 +771,31 @@
     animation: none;
   }
 }
+
+/* ---------- Live showcase states ---------- */
+
+.dge-exhibit.live .dge-plaque {
+  border-color: rgba(130, 232, 255, .55);
+  box-shadow: 0 0 22px rgba(80, 200, 255, .32), inset 0 0 18px rgba(64, 170, 255, .18);
+}
+
+.dge-exhibit.unclaimed .dge-artwork {
+  opacity: .62;
+  filter: saturate(.55) brightness(.82);
+}
+
+.dge-plaque-status {
+  margin: 4px 0 0;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: #ffd97a;
+  text-shadow: 0 0 10px rgba(255, 196, 64, .45);
+  overflow-wrap: anywhere;
+}
+
+.dge-exhibit.unclaimed .dge-plaque-status {
+  color: #9cc2dc;
+  text-shadow: none;
+}

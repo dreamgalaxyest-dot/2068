@@ -16,11 +16,21 @@ export type TrophyAward = {
   earnedAt?: string;
   wins?: number;
   imageUrl?: string;
+  /** True when the signed-in owner has earned this award. */
+  earned?: boolean;
+  /** Live current holder of a championship award, from championship_holders. */
+  holder?: string | null;
+  holderSince?: string;
+  /** How the award is earned, shown when it is still open. */
+  requirement?: string;
+  /** Number of players inducted with this plaque. */
+  inductees?: number;
 };
 
 type TrophyCaseProps = {
   awards: TrophyAward[];
   ownerName: string;
+  earnedCount?: number;
 };
 
 const awardDesigns = [
@@ -205,23 +215,32 @@ function TrophyArtwork({ award }: { award: TrophyAward }) {
   );
 }
 
+/** Live status line for a championship award: who holds it now, and whether the owner earned it. */
+function championshipMeta(award: TrophyAward) {
+  const parts: string[] = [
+    award.holder ? `HELD BY ${award.holder.toUpperCase()}` : "UNCLAIMED",
+  ];
+  if (award.holderSince) parts.push(`SINCE ${formatDate(award.holderSince)}`);
+  if (award.earned) parts.push(`EARNED BY YOU${award.earnedAt ? ` ${formatDate(award.earnedAt)}` : ""}`);
+  return parts.join(" · ");
+}
+
+/** Milestone plaque status: milestone, whether the owner earned it, and how many are inducted. */
 function plaqueMeta(awards: TrophyAward[]) {
-  if (awards.length > 1) {
-    return awards
-      .map((award) => award.name.toUpperCase())
-      .join(" · ");
-  }
-  const award = awards[0];
-  return [
-    award.tier ? `${award.tier.toUpperCase()} AWARD` : null,
-    award.wins !== undefined ? `${award.wins} VERIFIED WINS` : null,
-    award.earnedAt ? `EARNED ${formatDate(award.earnedAt)}` : null,
-  ]
-    .filter(Boolean)
+  return awards
+    .map((award) => {
+      const label = award.tier ? award.tier.toUpperCase() : award.name.toUpperCase();
+      const milestone = award.wins !== undefined ? ` · ${award.wins} WINS` : "";
+      const state = award.earned ? "EARNED" : "LOCKED";
+      return `${label} ${state}${milestone}${
+        award.inductees !== undefined ? ` · ${award.inductees} INDUCTED` : ""
+      }`;
+    })
     .join(" · ");
 }
 
-export default function TrophyCase({ awards, ownerName }: TrophyCaseProps) {
+export default function TrophyCase({ awards, ownerName, earnedCount }: TrophyCaseProps) {
+  const earned = earnedCount ?? awards.filter((award) => award.earned).length;
   return (
     <section
       className="dge-trophy-case"
@@ -251,24 +270,28 @@ export default function TrophyCase({ awards, ownerName }: TrophyCaseProps) {
           </span>
         </div>
         <span className="dge-owner-count">
-          {awards.length} VERIFIED {awards.length === 1 ? "AWARD" : "AWARDS"}
+          {earned} {earned === 1 ? "AWARD" : "AWARDS"} EARNED BY YOU · LIVE SHOWCASE
         </span>
       </div>
 
-      {awards.length > 0 ? (
-        <div className="dge-award-gallery">
-          {awardDesigns.map((design) => {
-            const categoryAwards = awards.filter(
-              (award) => award.category === design.category
-            );
-            if (categoryAwards.length === 0) return null;
+      <div className="dge-award-gallery">
+        {awardDesigns.map((design) => {
+          const categoryAwards = awards.filter(
+            (award) => award.category === design.category
+          );
+          if (categoryAwards.length === 0) return null;
+          const isChampionship = design.category !== "plaque";
+          // Live exhibits glow; open or unearned ones stay visible but dimmed.
+          const live = isChampionship
+            ? categoryAwards.some((award) => award.holder || award.earned)
+            : categoryAwards.some((award) => award.earned);
 
-            return (
-              <section
-                key={design.category}
-                className={`dge-exhibit ${design.category}`}
-                aria-label={design.label}
-              >
+          return (
+            <section
+              key={design.category}
+              className={`dge-exhibit ${design.category}${live ? " live" : " unclaimed"}`}
+              aria-label={design.label}
+            >
                 <div className="dge-spot" aria-hidden="true" />
                 <div className="dge-stage">
                   <div className="dge-awards-row">
@@ -294,7 +317,15 @@ export default function TrophyCase({ awards, ownerName }: TrophyCaseProps) {
 
                 <div className="dge-plaque">
                   <h3 className="dge-plaque-title">{design.label}</h3>
-                  <p className="dge-plaque-meta">{plaqueMeta(categoryAwards)}</p>
+                  {isChampionship ? (
+                    categoryAwards.map((award) => (
+                      <p key={award.id} className="dge-plaque-status">
+                        {championshipMeta(award)}
+                      </p>
+                    ))
+                  ) : (
+                    <p className="dge-plaque-meta">{plaqueMeta(categoryAwards)}</p>
+                  )}
                   {categoryAwards.some((award) => award.description) ? (
                     <p className="dge-plaque-desc">
                       {categoryAwards
@@ -306,18 +337,8 @@ export default function TrophyCase({ awards, ownerName }: TrophyCaseProps) {
                 </div>
               </section>
             );
-          })}
-        </div>
-      ) : (
-        <div className="dge-empty-case">
-          <span aria-hidden="true">✧</span>
-          <h2>YOUR LEGACY STARTS HERE</h2>
-          <p>
-            Verified championships, achievements and accolades will appear here
-            when earned.
-          </p>
-        </div>
-      )}
+        })}
+      </div>
 
       <footer className="dge-trophy-footer">
         DREAM GALAXY EST · BRAGGING RIGHTS ARE EARNED

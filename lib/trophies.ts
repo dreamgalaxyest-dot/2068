@@ -1,4 +1,5 @@
 export type AwardKey =
+  | 'world_championship_cup'
   | 'world_championship_ring'
   | 'world_championship_mvp'
   | 'rookie_of_the_year'
@@ -20,6 +21,13 @@ export type AwardDef = {
 }
 
 export const AWARDS: readonly AwardDef[] = [
+  {
+    key: 'world_championship_cup',
+    section: 'championship',
+    name: 'World Championship Cup',
+    blurb: 'The Dream Galaxy World Championship cup in brushed silver and cosmic gold, with a galaxy core in the bowl.',
+    criteria: 'Win the Dream Galaxy World Championship.',
+  },
   {
     key: 'world_championship_ring',
     section: 'championship',
