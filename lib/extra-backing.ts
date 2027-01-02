@@ -158,14 +158,15 @@ export async function createOffer(user: SessionUser, matchId: string, input: Off
   if (!matchSnap.exists) throw new HttpError(404, 'Match not found.')
   const match = matchFromDoc(matchSnap.id, matchSnap.data() ?? {})
   if (match.status !== 'live') throw new HttpError(400, 'Extra backing opens once the match is live.')
-  if (match.players.length < match.playersRequired) throw new HttpError(400, 'This match is still waiting for its players.')
+  if (match.players.length < match.playerTarget) throw new HttpError(400, 'This match is still waiting for its players.')
   if (match.players.some((p) => p.id === user.id)) throw new HttpError(400, 'Players cannot extra-back their own match.')
-  // Extra backing must stay inside the host's custom Min/Max backing limits.
-  if (input.shareCents < match.minBackingCents || input.shareCents > match.maxBackingCents) {
-    throw new HttpError(
-      400,
-      `Extra backing for this match must be between ${formatDollars(match.minBackingCents)} and ${formatDollars(match.maxBackingCents)} per player.`,
-    )
+  // Extra backing must stay inside the host's backing limits. A null maximum means no cap.
+  if (input.shareCents < match.minBackingCents || (match.maxBackingCents !== null && input.shareCents > match.maxBackingCents)) {
+    const range =
+      match.maxBackingCents === null
+        ? `${formatDollars(match.minBackingCents)} or more`
+        : `${formatDollars(match.minBackingCents)} to ${formatDollars(match.maxBackingCents)}`
+    throw new HttpError(400, `Extra backing for this match must be ${range} per player.`)
   }
 
   const mode: PlayerMode = userSnap.data()?.mode === 'fan' ? 'fan' : 'competitor'

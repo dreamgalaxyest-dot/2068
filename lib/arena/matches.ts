@@ -26,7 +26,7 @@ import {
 import { ensureProfile, type ArenaUser } from '@/lib/fintech/profiles'
 import { assertFloor, lockWallet } from '@/lib/fintech/wallet'
 import { lockMatchTicket, parseWagerCb, recordWagerOffer } from '@/lib/social/wagers'
-import { checkWagerAgainstBacking, parseBackingLimits, parsePlayersRequired } from '@/lib/match-limits'
+import { checkWagerAgainstBacking, parseBackingLimits, parsePlayerTarget } from '@/lib/match-limits'
 
 export type MatchSpec = {
   hostId: string
@@ -38,9 +38,10 @@ export type MatchSpec = {
   competitionKind: ArenaCompetitionKind
   splitKind: ArenaSplitKind
   participants: { userId: string; side: 'A' | 'B'; isCaptain: boolean; squadId?: string | null }[]
-  playersRequired?: number
+  playerTarget?: number
   minBackingCents?: number
-  maxBackingCents?: number
+  /** null means no cap. */
+  maxBackingCents?: number | null
 }
 
 /** Inserts a match with its participants and a fresh unique stream key. Runs inside the caller's transaction. */
@@ -62,9 +63,9 @@ export async function insertMatch(tx: Tx, spec: MatchSpec) {
       flvPlaybackUrl: urls.flv,
       hlsPlaybackUrl: urls.hls,
       maxBackers: MAX_BACKERS_PER_MATCH,
-      playersRequired: spec.playersRequired ?? 2,
+      playerTarget: spec.playerTarget ?? 2,
       minBackingCents: spec.minBackingCents ?? 0,
-      maxBackingCents: spec.maxBackingCents ?? 1_000_000,
+      maxBackingCents: spec.maxBackingCents ?? null,
     })
     .returning()
   await tx.insert(arenaMatchParticipants).values(
@@ -95,9 +96,8 @@ export type CreateMatchInput = {
   squadId?: unknown
   competitionKind?: unknown
   wagerCloutbucks?: unknown
-  /** Preset id (1v1, 2v2, 3v3, 5v5) or custom. */
-  playersRequired?: unknown
-  customPlayers?: unknown
+  /** Host-set players needed to start (1-100). */
+  playerTarget?: unknown
   minBackingDollars?: unknown
   maxBackingDollars?: unknown
 }
@@ -123,8 +123,8 @@ export async function createMatch(user: ArenaUser, input: CreateMatchInput, opts
   const gameTitle = typeof input.gameTitle === 'string' ? input.gameTitle.trim().slice(0, 80) : ''
   const crossplay = input.crossplay === true
   const wager = parseWagerCb(input.wagerCloutbucks)
-  const players = parsePlayersRequired(input.playersRequired, input.customPlayers)
-  if ('error' in players) throw new FintechError(400, players.error, 'invalid_players_required')
+  const playerTarget = parsePlayerTarget(input.playerTarget)
+  if ('error' in playerTarget) throw new FintechError(400, playerTarget.error, 'invalid_player_target')
   const backing = parseBackingLimits(input.minBackingDollars, input.maxBackingDollars)
   if ('error' in backing) throw new FintechError(400, backing.error, 'invalid_backing_limits')
   // The host's Min/Max backing limits also cap CloutBucks wagers on this match.
@@ -156,7 +156,7 @@ export async function createMatch(user: ArenaUser, input: CreateMatchInput, opts
       competitionKind,
       splitKind,
       participants,
-      playersRequired: players.value,
+      playerTarget: playerTarget.value,
       minBackingCents: backing.minCents,
       maxBackingCents: backing.maxCents,
     })
@@ -229,7 +229,7 @@ function toPublicMatch(match: typeof arenaMatches.$inferSelect) {
     winnerId: match.winnerId,
     winnerSide: match.winnerSide,
     maxBackers: match.maxBackers,
-    playersRequired: match.playersRequired,
+    playerTarget: match.playerTarget,
     minBackingCents: match.minBackingCents,
     maxBackingCents: match.maxBackingCents,
     backerCount: match.backerCount,

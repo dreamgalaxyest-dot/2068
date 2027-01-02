@@ -119,7 +119,7 @@ export async function expireStaleFriendCalls() {
         type: 'friend_call' as const,
         title: 'Missed FaceTime call',
         message: `${names.get(row.caller_id)?.tag ?? 'A friend'} called you on FaceTime.`,
-        link: '/facetime',
+        link: '/orbit?tab=calls',
       })),
     ).catch(() => 0)
   }

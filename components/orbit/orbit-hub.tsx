@@ -22,8 +22,8 @@ import {
 } from 'lucide-react'
 import { LiveBadge } from '@/components/live-badge'
 import { OrbitCallPanel } from '@/components/orbit/orbit-call-panel'
+import { OrbitCalls } from '@/components/orbit/orbit-calls'
 import { FaceTimeCallButton } from '@/components/facetime/facetime-call-button'
-import { FaceTimeHome } from '@/components/facetime/facetime-home'
 import { useDeepSpaceRingtone } from '@/components/orbit/use-deep-space-ringtone'
 import { PlayerAvatar } from '@/components/player-avatar'
 import { Button } from '@/components/ui/button'
@@ -45,9 +45,9 @@ async function send(url: string, body: Record<string, unknown>) {
   return json
 }
 
-type Tab = 'chats' | 'friends' | 'calls'
+export type OrbitTab = 'chats' | 'friends' | 'calls'
+type Tab = OrbitTab
 
-const TAB_LABEL: Record<Tab, string> = { chats: 'Chats', friends: 'Friends', calls: 'FaceTime' }
 const CALLS_KEY = '/api/orbit/calls'
 const THREADS_KEY = '/api/orbit'
 const FRIENDS_KEY = '/api/friends'
@@ -55,15 +55,13 @@ const FRIENDS_KEY = '/api/friends'
 export function OrbitHub({
   viewerId,
   viewerTag,
-  viewerAvatar = '',
   initialThreadId,
   initialTab,
 }: {
   viewerId: string
-  viewerTag?: string
-  viewerAvatar?: string
+  viewerTag: string
   initialThreadId?: string
-  initialTab?: Tab
+  initialTab?: OrbitTab
 }) {
   const router = useRouter()
   const [tab, setTab] = useState<Tab>(initialTab ?? (initialThreadId ? 'chats' : 'friends'))
@@ -188,16 +186,16 @@ export function OrbitHub({
 
   return (
     <>
-      <div role="tablist" aria-label="Orbit sections" className="grid grid-cols-3 gap-1 rounded-xl border border-border bg-card/70 p-1 sm:max-w-md">
+      <div role="tablist" aria-label="Orbit sections" className="mb-4 grid max-w-md grid-cols-3 gap-1 rounded-xl bg-white/5 p-1">
         {(['chats', 'friends', 'calls'] as const).map((t) => (
           <button
             key={t}
             role="tab"
             aria-selected={tab === t}
             onClick={() => setTab(t)}
-            className={cn('rounded-lg px-3 py-2 text-sm font-medium', tab === t ? 'bg-primary/25 text-foreground' : 'text-muted-foreground hover:text-foreground')}
+            className={cn('rounded-lg px-3 py-2 text-sm font-medium capitalize focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', tab === t ? 'bg-primary/25 text-foreground' : 'text-muted-foreground')}
           >
-            {TAB_LABEL[t]}
+            {t}
             {t === 'friends' && lists && lists.incoming.length > 0 ? (
               <span className="ml-1.5 rounded-full bg-destructive px-1.5 text-[10px] text-white">{lists.incoming.length}</span>
             ) : null}
@@ -208,33 +206,17 @@ export function OrbitHub({
         ))}
       </div>
 
+      {error ? (
+        <p role="alert" className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+
       {tab === 'calls' ? (
-        <section className="rounded-2xl border border-border bg-card p-4 sm:p-6" aria-label="FaceTime calls in The Orbit">
-          <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {[
-              ['1-on-1 FaceTime', 'Private video and voice calls between accepted friends.'],
-              ['Group video calls', 'Start a group call from any Group or Squad Orbit chat.'],
-              ['Squad screen share', 'Share your screen inside a squad call or live room.'],
-              ['Watch Parties', 'Go Live in a chat and watch together in the Orbit room.'],
-            ].map(([title, text]) => (
-              <div key={title} className="rounded-xl border border-white/5 bg-white/[0.03] p-3">
-                <p className="text-sm font-semibold">{title}</p>
-                <p className="text-xs text-pretty text-muted-foreground">{text}</p>
-              </div>
-            ))}
-          </div>
-          <FaceTimeHome viewer={{ userId: viewerId, tag: viewerTag ?? 'player', avatar: viewerAvatar }} />
-        </section>
+        <OrbitCalls viewer={{ userId: viewerId, tag: viewerTag }} />
       ) : (
       <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
         <aside className="rounded-2xl border border-border bg-card p-4">
-
-          {error ? (
-            <p role="alert" className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
-
           {tab === 'friends' ? (
             <FriendsPanel lists={lists} online={onlineFriends} onChat={openChat} run={run} />
           ) : (

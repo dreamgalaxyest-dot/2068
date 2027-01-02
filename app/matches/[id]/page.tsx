@@ -15,7 +15,6 @@ import { getAccountLock } from '@/lib/account-lock'
 import { listMatchOffers } from '@/lib/extra-backing'
 import { interestCapFor } from '@/lib/extra-terms'
 import { resolveMatchPage } from '@/lib/match-page'
-import { getDailyProgress } from '@/lib/points'
 import { formatDollars } from '@/lib/progression'
 import { getBackedMatchIds, getScheduledMatch } from '@/lib/scheduled-matches'
 import { getSessionUser } from '@/lib/session'
@@ -203,19 +202,17 @@ async function ScheduledMatchDetail({
   match: NonNullable<Awaited<ReturnType<typeof getScheduledMatch>>>
   user: Awaited<ReturnType<typeof getSessionUser>>
 }) {
-  const [offers, viewer, backed, daily, lock] = await Promise.all([
+  const [offers, viewer, backed, lock] = await Promise.all([
     listMatchOffers(match.id),
     user ? getViewer() : null,
     user ? getBackedMatchIds(user.id, [match.id]) : new Set<string>(),
-    user ? getDailyProgress(user.id) : null,
     user ? getAccountLock(user.id).catch(() => null) : null,
   ])
 
   const mode = viewer?.mode ?? 'competitor'
-  const remainingCents = viewer && daily && mode === 'competitor' ? daily.remainingCents : null
   const isPlayer = !!user && match.players.some((p) => p.id === user.id)
   const isHost = user?.id === match.hostId
-  const slots = { min: match.playersRequired, max: match.playersRequired }
+  const slots = { min: match.playerTarget, max: match.playerTarget }
   const slotsOpen = match.status === 'crowdfunding' || match.status === 'funded'
   const full = match.players.length >= slots.max
   const live = match.status === 'live'
@@ -239,13 +236,12 @@ async function ScheduledMatchDetail({
         viewerId={user?.id ?? null}
         backed={backed.has(match.id)}
         mode={mode}
-        remainingCents={remainingCents}
         linked={false}
       />
 
       <Panel
         title="Players"
-        description={`${match.players.length} of ${slots.max} ${slots.max === 1 ? 'slot' : 'slots'} filled. Needs ${slots.min} to go live.`}
+        description={`${match.players.length} of ${slots.max} ${slots.max === 1 ? 'slot' : 'slots'} filled. The match unlocks Ready when all ${slots.min} join.`}
         action={
           slotsOpen ? (
             <JoinControl

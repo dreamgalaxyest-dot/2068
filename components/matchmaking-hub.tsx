@@ -8,7 +8,10 @@ import { WagerField } from '@/components/matches/wager-field'
 import { Modal } from '@/components/ui/modal'
 import { DailyQuotaTracker } from '@/components/quota/daily-quota-tracker'
 import { formatTierMinimumCb, OFFICIAL_TIERS, officialTierName, tierRankOf } from '@/lib/tiers'
-import { MAX_BACKING_DOLLARS, PLAYER_COUNT_PRESETS, playersRequiredLabel, wagerMaxCbForBackingDollars } from '@/lib/match-limits'
+import { MAX_BACKING_DOLLARS, PLAYER_COUNT_PRESETS, playerCountLabel, wagerMaxCbForBackingDollars } from '@/lib/match-limits'
+
+const backingLabel = (minCents: number, maxCents: number | null) =>
+  maxCents === null ? `$${(minCents / 100).toFixed(2)}+ (no cap)` : `$${(minCents / 100).toFixed(2)}–$${(maxCents / 100).toFixed(2)}`
 import type { Challenge } from '@/lib/arena/challenges'
 import type { ArenaGenre, ArenaPlatform, ArenaRankTier } from '@/lib/db/schema'
 import { cn } from '@/lib/utils'
@@ -172,7 +175,7 @@ function ChallengeCard({ challenge, viewerId, viewerTier }: { challenge: Challen
       ) : null}
 
       <p className="text-xs text-muted-foreground">
-        {playersRequiredLabel(challenge.playersRequired)} required to start · Backing ${(challenge.minBackingCents / 100).toFixed(2)}–${(challenge.maxBackingCents / 100).toFixed(2)}
+        {playerCountLabel(challenge.playerTarget)} required to start · Backing {backingLabel(challenge.minBackingCents, challenge.maxBackingCents)}
       </p>
 
       <BackingMeter backers={challenge.backerCount} max={challenge.maxBackers} />
@@ -203,7 +206,7 @@ function ChallengeCard({ challenge, viewerId, viewerTier }: { challenge: Challen
           href={`/matches/${challenge.id}`}
           className="flex h-10 flex-1 items-center justify-center rounded-lg border border-border text-sm font-semibold hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
-          Back Match · ${(challenge.minBackingCents / 100).toFixed(2)}–${(challenge.maxBackingCents / 100).toFixed(2)}
+          Back Match · {backingLabel(challenge.minBackingCents, challenge.maxBackingCents)}
         </Link>
       </div>
     </article>
@@ -254,8 +257,10 @@ function PostChallengeModal({
           gameTitle,
           crossplay,
           wagerCloutbucks: wager,
-          playersRequired: playersChoice,
-          customPlayers: customPlayers,
+          playerTarget:
+            playersChoice === 'custom'
+              ? customPlayers
+              : (PLAYER_COUNT_PRESETS.find((p) => p.id === playersChoice)?.players ?? 2),
           minBackingDollars: minBacking,
           maxBackingDollars: maxBacking,
         }),
@@ -342,7 +347,7 @@ function PostChallengeModal({
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs text-muted-foreground">Maximum backing ($)</span>
-            <input type="number" min={0} max={MAX_BACKING_DOLLARS} step="0.01" required value={maxBacking} onChange={(e) => setMaxBacking(e.target.value)} className={field} />
+            <input type="number" min={0} max={MAX_BACKING_DOLLARS} step="0.01" inputMode="decimal" placeholder="No cap" value={maxBacking} onChange={(e) => setMaxBacking(e.target.value)} className={field} />
           </label>
         </fieldset>
         <WagerField
@@ -350,7 +355,7 @@ function PostChallengeModal({
           onChange={setWager}
           disabled={pending}
           currentTier={viewerTier}
-          max={wagerMaxCbForBackingDollars(Number(maxBacking))}
+          max={wagerMaxCbForBackingDollars(maxBacking)}
         />
         <p className="text-xs text-muted-foreground">
           CloutBucks wagers must stay inside your backing limits (2 CB = $1).

@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation'
 
-/** Friend FaceTime now lives inside The Orbit. Keep this route as a permanent redirect for old links. */
-export default function FaceTimeRedirect() {
-  redirect('/orbit?calls=1')
+// FaceTime now lives in The Orbit; this keeps old bookmarks and notification links working.
+export default function FaceTimePage() {
+  redirect('/orbit?tab=calls')
 }

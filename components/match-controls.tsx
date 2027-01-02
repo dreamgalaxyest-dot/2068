@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { Loader2 } from 'lucide-react'
 import { backMatchAction, setMatchStatusAction } from '@/app/actions/phase1'
 import { Button, buttonVariants } from '@/components/ui/button'
-import { brPointsFor, formatDollars, MAX_BACKING, type PlayerMode } from '@/lib/progression'
+import { brPointsFor, type PlayerMode } from '@/lib/progression'
 import { cn } from '@/lib/utils'
 
 const selectClass =
@@ -14,20 +14,21 @@ const selectClass =
 export function BackControl({
   matchId,
   minCents,
+  maxCents = null,
   signedIn,
   alreadyBacked,
   isHost,
   mode = 'competitor',
-  remainingCents = null,
 }: {
   matchId: string
+  /** Creator-set floor; 0 lets anyone back for free. */
   minCents: number
+  /** Creator-set ceiling; null means no cap. */
+  maxCents?: number | null
   signedIn: boolean
   alreadyBacked: boolean
   isHost: boolean
   mode?: PlayerMode
-  /** Competitor dollars left under today's cap; null means uncapped (Fan mode or signed out). */
-  remainingCents?: number | null
 }) {
   const [amount, setAmount] = useState(minCents)
   const [error, setError] = useState<string>()
@@ -44,39 +45,35 @@ export function BackControl({
   if (isHost) return <span className="text-xs text-muted-foreground">You are hosting this match</span>
   if (done) return <span className="text-sm font-medium text-success">You are backing this match</span>
 
-  const options: number[] = []
-  for (let cents = minCents; cents <= MAX_BACKING * 100; cents += 50) {
-    if (remainingCents === null || cents <= remainingCents) options.push(cents)
-  }
-  if (options.length === 0) {
-    return <span className="text-xs text-muted-foreground">Daily $25.00 cap reached</span>
-  }
-  const selected = options.includes(amount) ? amount : options[0]
+  const selected = Math.min(maxCents ?? Number.POSITIVE_INFINITY, Math.max(minCents, amount))
+  const outOfRange = !Number.isFinite(amount) || amount < minCents || (maxCents !== null && amount > maxCents)
   const points = brPointsFor(selected, mode)
 
   return (
     <div className="flex flex-col items-end gap-1.5">
       <div className="flex items-center gap-2">
-        <select
-          aria-label="Backing amount"
-          value={selected}
-          onChange={(e) => setAmount(Number(e.target.value))}
-          className={selectClass}
-        >
-          {options.map((cents) => (
-            <option key={cents} value={cents}>
-              {formatDollars(cents)}
-            </option>
-          ))}
-        </select>
+        <label className="flex items-center gap-1 text-sm text-muted-foreground">
+          <span className="sr-only">Backing amount in dollars</span>
+          <span aria-hidden="true">$</span>
+          <input
+            type="number"
+            inputMode="decimal"
+            min={minCents / 100}
+            max={maxCents === null ? undefined : maxCents / 100}
+            step="0.01"
+            value={(amount / 100).toString()}
+            onChange={(e) => setAmount(Math.round(Number(e.target.value) * 100))}
+            className={cn(selectClass, 'w-24 tabular-nums text-foreground')}
+          />
+        </label>
         <Button
           size="sm"
           className="px-4"
-          disabled={pending}
+          disabled={pending || outOfRange}
           onClick={() =>
             startTransition(async () => {
               setError(undefined)
-              const result = await backMatchAction(matchId, selected / 100)
+              const result = await backMatchAction(matchId, amount / 100)
               if (result.error) setError(result.error)
               else setDone(true)
             })
@@ -98,7 +95,7 @@ export function BackControl({
   )
 }
 
-export function HostControls({ matchId, status, funded }: { matchId: string; status: string; funded: boolean }) {
+export function HostControls({ matchId, status, playersNeeded }: { matchId: string; status: string; playersNeeded: number }) {
   const [error, setError] = useState<string>()
   const [pending, startTransition] = useTransition()
 
@@ -117,9 +114,9 @@ export function HostControls({ matchId, status, funded }: { matchId: string; sta
             Go live
           </Button>
         ) : null}
-        {status === 'crowdfunding' && !funded ? (
+        {status === 'crowdfunding' && playersNeeded > 0 ? (
           <Button size="sm" variant="outline" disabled>
-            Needs 100 backers
+            Waiting on {playersNeeded} {playersNeeded === 1 ? 'player' : 'players'}
           </Button>
         ) : null}
         {status === 'live' ? (
