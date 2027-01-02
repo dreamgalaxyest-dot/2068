@@ -2,6 +2,6 @@
   "buildCommand": "npm run db:setup && npm run build",
   "crons": [
     { "path": "/api/cron/payouts", "schedule": "0 15 * * 5" },
-    { "path": "/api/predictions/sync", "schedule": "*/5 * * * *" }
+    { "path": "/api/predictions/sync", "schedule": "0 6 * * *" }
   ]
 }
