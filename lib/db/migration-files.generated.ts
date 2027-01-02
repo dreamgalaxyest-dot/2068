@@ -24,4 +24,5 @@ export const MIGRATION_FILES: readonly string[] = [
   '022-partner-program.sql',
   '023-match-limits.sql',
   '024-predictions.sql',
+  '025-arena-match-limits.sql',
 ]
