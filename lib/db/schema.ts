@@ -183,6 +183,7 @@ export type NotificationType =
   | 'payout'
   | 'announcement'
   | 'friend_call'
+  | 'prediction_result'
   | 'system'
 
 export const notifications = pgTable('notifications', {

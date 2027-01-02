@@ -1,6 +1,7 @@
 import 'server-only'
 import { pool } from '@/lib/db'
 import { FintechError } from '@/lib/fintech/errors'
+import { createNotifications, type NewNotification } from '@/lib/notifications'
 import { officialTierName } from '@/lib/tiers'
 import { ESPN_SPORTS, fetchEspnGames, isPastCutoff, type NormalizedGame } from '@/lib/predictions/espn'
 import {
@@ -118,6 +119,8 @@ export async function settleFinishedGames(): Promise<number> {
   let settledCount = 0
   for (const game of finished) {
     const client = await pool.connect()
+    const notices: NewNotification[] = []
+    let committed = false
     try {
       await client.query('BEGIN')
       const locked = await client.query<GameRow>('select * from prediction_games where id = $1 and settled_at is null for update', [game.id])
@@ -130,8 +133,12 @@ export async function settleFinishedGames(): Promise<number> {
         `select id, user_id, side, stake_cb, sr_reward, cb_reward from prediction_picks where game_id = $1 and status = 'PENDING' for update`,
         [game.id],
       )
+      const gameRow = locked.rows[0]
+      const pickLink = '/predictions?tab=mine'
       for (const pick of picks.rows) {
         const correct = winner !== null && pick.side === winner
+        const pickedTeam = pick.side === 'home' ? gameRow.home_team : gameRow.away_team
+        const matchup = `${gameRow.away_team} at ${gameRow.home_team}`
         if (correct) {
           const cb = Math.max(0, Number(pick.cb_reward))
           const sr = Math.max(0, Number(pick.sr_reward))
@@ -154,6 +161,13 @@ export async function settleFinishedGames(): Promise<number> {
              on conflict (user_id, day) do update set sr = prediction_daily_sr.sr + excluded.sr, wins = prediction_daily_sr.wins + 1, updated_at = now()`,
             [pick.user_id, sr],
           )
+          notices.push({
+            userId: pick.user_id,
+            type: 'prediction_result',
+            title: `Prediction CORRECT: +${sr} SR · +${cb} CB`,
+            message: `${matchup} — you picked ${pickedTeam}. +${sr} SR and +${cb} CloutBucks added.${stakeLine(pick.stake_cb)}`,
+            link: pickLink,
+          })
         } else {
           const stake = Math.max(0, Number(pick.stake_cb))
           if (winner === null && stake > 0) {
@@ -173,10 +187,21 @@ export async function settleFinishedGames(): Promise<number> {
              on conflict (user_id, day) do update set losses = prediction_daily_sr.losses + 1, updated_at = now()`,
             [pick.user_id],
           )
+          notices.push({
+            userId: pick.user_id,
+            type: 'prediction_result',
+            title: 'Prediction INCORRECT: 0 points',
+            message:
+              winner === null
+                ? `${matchup} — you picked ${pickedTeam}. The game ended in a draw: 0 SR and 0 CloutBucks.${stake > 0 ? ` Your ${stake.toLocaleString('en-US')} CB stake was refunded.` : ''}`
+                : `${matchup} — you picked ${pickedTeam}. 0 SR and 0 CloutBucks.${stake > 0 ? ` Your ${stake.toLocaleString('en-US')} CB stake was deducted.` : ''}`,
+            link: pickLink,
+          })
         }
       }
       await client.query('update prediction_games set settled_at = now(), locked = true, updated_at = now() where id = $1', [game.id])
       await client.query('COMMIT')
+      committed = true
       settledCount++
     } catch (error) {
       await client.query('ROLLBACK').catch(() => undefined)
@@ -184,8 +209,15 @@ export async function settleFinishedGames(): Promise<number> {
     } finally {
       client.release()
     }
+    // Sent only after the COMMIT, so a rolled-back settlement never tells a user a false result.
+    if (committed && notices.length) await createNotifications(notices)
   }
   return settledCount
+}
+
+function stakeLine(stakeCb: number): string {
+  const stake = Math.max(0, Number(stakeCb) || 0)
+  return stake > 0 ? ` Stake: ${stake.toLocaleString('en-US')} CB.` : ''
 }
 
 /** Stakes free earned CloutBucks (0 CB allowed) on a game winner before tip-off or during live play. */
@@ -271,18 +303,40 @@ export async function placePredictionPick(
   }
 }
 
-export async function getDailyLeaders(limit = 10, dayOffset = 0): Promise<DailyLeader[]> {
+export type SrBoardRange = 'daily' | 'weekly' | 'all'
+
+/** SR leaderboard ranges. Daily resets at midnight UTC; weekly is the last 7 UTC days (today included); all is every day on record. */
+export const SR_BOARD_RANGES: readonly { id: SrBoardRange; label: string }[] = [
+  { id: 'daily', label: 'Today' },
+  { id: 'weekly', label: 'Last 7 days' },
+  { id: 'all', label: 'All-time' },
+]
+
+export function parseSrBoardRange(value: unknown): SrBoardRange {
+  return value === 'weekly' || value === 'all' ? value : 'daily'
+}
+
+const SR_RANGE_WHERE: Record<SrBoardRange, string> = {
+  daily: `d.day = (now() at time zone 'utc')::date`,
+  weekly: `d.day > (now() at time zone 'utc')::date - 7 and d.day <= (now() at time zone 'utc')::date`,
+  all: `d.day <= (now() at time zone 'utc')::date`,
+}
+
+/** Ranks predictors by SR earned in a date range, using the daily SR totals as the source. Never throws. */
+export async function getSrLeaders(range: SrBoardRange = 'daily', limit = 50): Promise<DailyLeader[]> {
   try {
     const { rows } = await pool.query<{ user_id: string; tag: string | null; rank_tier: string | null; wins: number; losses: number; sr: number }>(
-      `select d.user_id, coalesce(p.username, u.name, 'player') as tag, p.rank_tier, d.wins, d.losses, d.sr
+      `select d.user_id, coalesce(p.username, u.name, 'player') as tag, p.rank_tier,
+              coalesce(sum(d.wins), 0)::int as wins, coalesce(sum(d.losses), 0)::int as losses, coalesce(sum(d.sr), 0)::int as sr
          from prediction_daily_sr d
          left join user_profiles p on p.user_id = d.user_id
          left join "user" u on u.id = d.user_id
-        where d.day = ((now() at time zone 'utc')::date + $2::int)
-          and d.sr > 0
-        order by d.sr desc, d.wins desc, d.losses asc, d.updated_at asc
+        where ${SR_RANGE_WHERE[range]}
+        group by d.user_id, p.username, u.name, p.rank_tier
+       having coalesce(sum(d.sr), 0) > 0
+        order by sr desc, wins desc, losses asc, max(d.updated_at) asc
         limit $1`,
-      [limit, dayOffset],
+      [limit],
     )
     return rows.map((r, i) => ({
       rank: i + 1,
@@ -294,15 +348,148 @@ export async function getDailyLeaders(limit = 10, dayOffset = 0): Promise<DailyL
       sr: Number(r.sr),
     }))
   } catch (error) {
-    console.error('[predictions] daily leaders failed', error)
+    console.error('[predictions] SR leaders failed', range, error)
     return []
   }
 }
 
+export async function getDailyLeaders(limit = 10): Promise<DailyLeader[]> {
+  return getSrLeaders('daily', limit)
+}
+
 /** The #1 daily predictor (with at least one win) gets the 24-hour DAILY CLOUT ORACLE chat badge. */
 export async function getDailyOracleUserId(): Promise<string | null> {
-  const top = (await getDailyLeaders(1))[0]
+  const top = (await getSrLeaders('daily', 1))[0]
   return top && top.sr > 0 ? top.userId : null
+}
+
+const HISTORY_PAGE_SIZE = 25
+const HISTORY_STATUSES = ['all', 'PENDING', 'CORRECT', 'INCORRECT'] as const
+export type HistoryStatus = (typeof HISTORY_STATUSES)[number]
+export function parseHistoryStatus(value: unknown): HistoryStatus {
+  return HISTORY_STATUSES.find((s) => s === value) ?? 'all'
+}
+
+export type PredictionHistoryItem = PredictionPickView & {
+  day: string
+  settledAt: string | null
+  awayTeam: string
+  homeTeam: string
+  awayScore: number | null
+  homeScore: number | null
+  gameStatus: PredictionGameStatus
+}
+
+export type PredictionHistory = {
+  items: PredictionHistoryItem[]
+  total: number
+  wins: number
+  losses: number
+  pending: number
+  sr: number
+  cbWon: number
+  page: number
+  pageCount: number
+  status: HistoryStatus
+}
+
+/** All graded and pending picks for a user, newest first, with lifetime totals. */
+export async function getPredictionHistory(userId: string, opts: { page?: number; status?: HistoryStatus } = {}): Promise<PredictionHistory> {
+  const status = opts.status ?? 'all'
+  const page = Math.max(1, Math.trunc(Number(opts.page) || 1))
+  const empty: PredictionHistory = { items: [], total: 0, wins: 0, losses: 0, pending: 0, sr: 0, cbWon: 0, page: 1, pageCount: 1, status }
+  try {
+    // Count query reads prediction_picks only; the list query joins prediction_games, which also has a status column.
+    const countStatus = status === 'all' ? '' : 'and status = $2'
+    const listStatus = status === 'all' ? '' : 'and p.status = $2'
+    const filterParams: unknown[] = status === 'all' ? [userId] : [userId, status]
+    const [summaryRes, countRes] = await Promise.all([
+      pool.query<{ total: number; wins: number; losses: number; pending: number; sr: number; cb: number }>(
+        `select count(*)::int as total,
+                count(*) filter (where status = 'CORRECT')::int as wins,
+                count(*) filter (where status = 'INCORRECT')::int as losses,
+                count(*) filter (where status = 'PENDING')::int as pending,
+                coalesce(sum(sr_awarded), 0)::int as sr,
+                coalesce(sum(cb_awarded), 0)::int as cb
+           from prediction_picks where user_id = $1`,
+        [userId],
+      ),
+      pool.query<{ n: number }>(`select count(*)::int as n from prediction_picks where user_id = $1 ${countStatus}`, filterParams),
+    ])
+    const summary = summaryRes.rows[0]
+    const filteredTotal = Number(countRes.rows[0]?.n ?? 0)
+    const pageCount = Math.max(1, Math.ceil(filteredTotal / HISTORY_PAGE_SIZE))
+    const currentPage = Math.min(page, pageCount)
+    const { rows } = await pool.query<{
+      id: string
+      game_id: string
+      side: PredictionSide
+      stake_cb: number
+      pick_type: string
+      sr_reward: number
+      cb_reward: number
+      status: string
+      sr_awarded: number
+      cb_awarded: number
+      created_at: Date
+      settled_at: Date | null
+      day: string
+      sport: string
+      away_team: string
+      home_team: string
+      away_score: number | null
+      home_score: number | null
+      game_status: string
+    }>(
+      `select p.id, p.game_id, p.side, p.stake_cb, p.pick_type, p.sr_reward, p.cb_reward, p.status,
+              p.sr_awarded, p.cb_awarded, p.created_at, p.settled_at,
+              (p.created_at at time zone 'utc')::date::text as day,
+              g.sport, g.away_team, g.home_team, g.away_score, g.home_score, g.status as game_status
+         from prediction_picks p join prediction_games g on g.id = p.game_id
+        where p.user_id = $1 ${listStatus}
+        order by p.created_at desc, p.id desc
+        limit $${filterParams.length + 1} offset $${filterParams.length + 2}`,
+      [...filterParams, HISTORY_PAGE_SIZE, (currentPage - 1) * HISTORY_PAGE_SIZE],
+    )
+    const items: PredictionHistoryItem[] = rows.map((r) => ({
+      id: r.id,
+      gameId: r.game_id,
+      sport: (isSport(r.sport) ? r.sport : 'NBA') as PredictionSport,
+      matchup: `${r.away_team} at ${r.home_team}`,
+      side: r.side,
+      sideLabel: r.side === 'home' ? r.home_team : r.away_team,
+      stakeCb: Number(r.stake_cb),
+      pickType: r.pick_type === 'live' ? 'live' : 'pre',
+      srReward: Number(r.sr_reward),
+      cbReward: Number(r.cb_reward),
+      status: r.status === 'CORRECT' || r.status === 'INCORRECT' ? r.status : 'PENDING',
+      srAwarded: Number(r.sr_awarded),
+      cbAwarded: Number(r.cb_awarded),
+      createdAt: new Date(r.created_at).toISOString(),
+      day: r.day,
+      settledAt: r.settled_at ? new Date(r.settled_at).toISOString() : null,
+      awayTeam: r.away_team,
+      homeTeam: r.home_team,
+      awayScore: r.away_score === null ? null : Number(r.away_score),
+      homeScore: r.home_score === null ? null : Number(r.home_score),
+      gameStatus: (['PRE', 'IN_PROGRESS', 'FINAL', 'POSTPONED', 'CANCELED'].includes(r.game_status) ? r.game_status : 'PRE') as PredictionGameStatus,
+    }))
+    return {
+      items,
+      total: Number(summary?.total ?? 0),
+      wins: Number(summary?.wins ?? 0),
+      losses: Number(summary?.losses ?? 0),
+      pending: Number(summary?.pending ?? 0),
+      sr: Number(summary?.sr ?? 0),
+      cbWon: Number(summary?.cb ?? 0),
+      page: currentPage,
+      pageCount,
+      status,
+    }
+  } catch (error) {
+    console.error('[predictions] history failed', error)
+    return empty
+  }
 }
 
 function gameView(row: GameRow, counts: Map<string, { home: number; away: number }>): PredictionGameView {

@@ -258,14 +258,16 @@ export function PredictionsBoard({
   myPicks,
   balanceCb,
   signedIn,
+  initialTab = 'all',
 }: {
   games: PredictionGameView[]
   myPicks: PredictionPickView[]
   balanceCb: number
   signedIn: boolean
+  initialTab?: Tab
 }) {
   const router = useRouter()
-  const [tab, setTab] = useState<Tab>('all')
+  const [tab, setTab] = useState<Tab>(initialTab)
 
   const picksByGame = useMemo(() => new Map(myPicks.map((p) => [p.gameId, p])), [myPicks])
   // "All Live & Upcoming" and the sport tabs list only live and upcoming games. Graded picks live in My Daily Picks.

@@ -1,4 +1,5 @@
 import Image from 'next/image'
+import Link from 'next/link'
 import { Crown, Trophy } from 'lucide-react'
 import { getDailyLeaders, type DailyLeader } from '@/lib/predictions/engine'
 import { cn } from '@/lib/utils'
@@ -10,9 +11,10 @@ const MEDAL: Record<number, string> = {
   3: 'border-amber-600/50 bg-amber-700/10 text-amber-500',
 }
 
-function LeaderRows({ leaders }: { leaders: DailyLeader[] }) {
+/** Ranked SR leader rows. Shared by the home widget and the full leaderboard page. */
+export function LeaderRows({ leaders, emptyText }: { leaders: DailyLeader[]; emptyText?: string }) {
   if (!leaders.length) {
-    return <p className="text-sm text-muted-foreground">No graded predictions yet today. Be the first oracle.</p>
+    return <p className="text-sm text-muted-foreground">{emptyText ?? 'No graded predictions yet today. Be the first oracle.'}</p>
   }
   return (
     <ol className="flex flex-col gap-2">
@@ -88,6 +90,14 @@ export async function DailyLeaders({ limit = 5, showCoin = true }: { limit?: num
         #1 earns the <strong className="text-accent">DAILY CLOUT ORACLE</strong> badge in live stream chat for the next 24 hours.
         Ranked by Skill Rating points earned today from sports predictions.
       </p>
+      <div className="flex flex-wrap gap-3 text-xs font-semibold">
+        <Link href="/predictions/leaderboard" className="text-accent hover:underline">
+          Full SR leaderboards
+        </Link>
+        <Link href="/predictions/history" className="text-accent hover:underline">
+          My pick history
+        </Link>
+      </div>
     </section>
   )
 }

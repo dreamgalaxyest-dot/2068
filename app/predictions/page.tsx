@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { PageHeader } from '@/components/panel'
 import { DailyLeaders } from '@/components/predictions/daily-leaders'
 import { PredictionsBoard } from '@/components/predictions/predictions-board'
@@ -11,9 +12,10 @@ export const metadata: Metadata = {
 }
 export const dynamic = 'force-dynamic'
 
-export default async function PredictionsPage() {
-  const user = await getSessionUser()
+export default async function PredictionsPage({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
+  const [user, params] = await Promise.all([getSessionUser(), searchParams])
   const data = await getPredictionsBoardData(user?.id ?? null)
+  const initialTab = params.tab === 'mine' ? 'mine' : 'all'
 
   return (
     <div className="mx-auto flex max-w-7xl flex-col gap-6">
@@ -28,6 +30,7 @@ export default async function PredictionsPage() {
           myPicks={data.myPicks}
           balanceCb={data.balanceCb}
           signedIn={Boolean(user)}
+          initialTab={initialTab}
         />
         <aside className="flex flex-col gap-4">
           <DailyLeaders limit={10} />
@@ -39,6 +42,14 @@ export default async function PredictionsPage() {
             <p>• Picks lock at the final period cutoff or the moment a game reaches FINAL.</p>
             <p>• Scores, locks and grading run automatically from ESPN public scoreboards. No manual grading.</p>
           </section>
+          <nav aria-label="Prediction record links" className="glass-card flex flex-col gap-2 rounded-2xl border border-border bg-card p-4 text-sm font-semibold">
+            <Link href="/predictions/history" className="text-accent hover:underline">
+              My pick history
+            </Link>
+            <Link href="/predictions/leaderboard?range=weekly" className="text-accent hover:underline">
+              Weekly &amp; all-time SR leaderboards
+            </Link>
+          </nav>
         </aside>
       </div>
     </div>
