@@ -77,7 +77,7 @@ export async function purchasePass(user: SessionUser, passId: unknown): Promise<
       type: 'membership',
       title: 'Pass activated',
       message: `${pass.label} is active until ${expiresAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}.`,
-      link: '/billing',
+      link: '/partners/activate',
     },
   ]).catch(() => undefined)
 

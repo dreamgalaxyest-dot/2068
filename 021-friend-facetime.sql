@@ -27,7 +27,7 @@ CREATE INDEX IF NOT EXISTS friend_calls_caller_idx ON friend_calls (caller_id, c
 CREATE INDEX IF NOT EXISTS friend_calls_callee_idx ON friend_calls (callee_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS friend_calls_active_idx ON friend_calls (status) WHERE status IN ('ringing', 'accepted', 'connecting', 'connected');
 
--- WebRTC signaling for one-to-one calls (offer / answer / ICE). Rows are short lived and deleted as read.
+-- WebRTC signaling for one-to-one calls (offer / answer / ICE). Rows are short lived and deleted by TTL cleanup.
 CREATE TABLE IF NOT EXISTS friend_call_signals (
   id         bigserial PRIMARY KEY,
   call_id    uuid NOT NULL REFERENCES friend_calls(id) ON DELETE CASCADE,

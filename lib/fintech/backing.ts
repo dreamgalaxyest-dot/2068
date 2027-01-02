@@ -5,10 +5,9 @@ import { isUniqueViolation, type Db } from '@/lib/fintech/db'
 import { FintechError } from '@/lib/fintech/errors'
 import { adjustWallet, ledgerKeyExists, postJournal } from '@/lib/fintech/ledger'
 import { centsFromDb, dbMoney, formatCents, parsePositiveCents } from '@/lib/fintech/money'
-import { MAX_TAP_CENTS, TIER_MIN_BACKING_CENTS } from '@/lib/fintech/policy'
+import { MAX_TAP_CENTS } from '@/lib/fintech/policy'
 import { ensureProfile, type ArenaUser } from '@/lib/fintech/profiles'
 import { assertFloor, lockWallet } from '@/lib/fintech/wallet'
-import { officialTierName } from '@/lib/tiers'
 
 export type BackInput = {
   matchId: string
@@ -60,13 +59,14 @@ export async function backMatch(user: ArenaUser, input: BackInput, database: Db 
 
       const [target] = await tx.select({ tier: userProfiles.rankTier }).from(userProfiles).where(eq(userProfiles.userId, backedUserId)).limit(1)
       const targetTier = target?.tier ?? 'Beggar'
-      const minimum = TIER_MIN_BACKING_CENTS[targetTier]
+      // The host sets the custom Min/Max backing limits for this match. Both can start at $0.
+      const minimum = Math.max(0, match.minBackingCents ?? 0)
+      const maximum = match.maxBackingCents ?? MAX_TAP_CENTS
       if (cents < minimum) {
-        throw new FintechError(
-          400,
-          `Minimum backing for a ${officialTierName(targetTier)} player is ${formatCents(minimum)}.`,
-          'below_tier_minimum',
-        )
+        throw new FintechError(400, `Minimum backing for this match is ${formatCents(minimum)}.`, 'below_match_minimum')
+      }
+      if (cents > maximum) {
+        throw new FintechError(400, `Maximum backing for this match is ${formatCents(maximum)}.`, 'above_match_maximum')
       }
 
       const wallet = await lockWallet(tx, user.id)

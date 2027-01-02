@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils'
 export type ShellViewer = { userId: string; tag: string; rating: number; tier: RankTier; mode: PlayerMode; avatar: string }
 
 /** Routes a player with an expired free trial can still open: choosing a plan, help, and signing in. */
-const OPEN_WHEN_EXPIRED = ['/billing', '/help', '/support', '/terms', '/privacy', '/community-rules', '/onboarding', '/sign-in', '/admin/sign-in', '/sign-up', '/forgot-password', '/reset-password']
+const OPEN_WHEN_EXPIRED = ['/partners', '/billing', '/help', '/support', '/terms', '/privacy', '/community-rules', '/onboarding', '/sign-in', '/admin/sign-in', '/sign-up', '/forgot-password', '/reset-password']
 
 /** Competitive pages Fan Mode cannot open. Watching, chat, rankings and backing stay available. */
 const FAN_MODE_LOCKED = ['/matchmaking', '/go-live', '/wallet', '/payouts']
@@ -44,8 +44,8 @@ function FanModeLock() {
         rankings and back players.
       </p>
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <Link href="/billing" className={cn(buttonVariants({ size: 'lg' }))}>
-          Upgrade to Compete
+        <Link href="/partners" className={cn(buttonVariants({ size: 'lg' }))}>
+          Open Partner Program
         </Link>
         <Link href="/crowdfund" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }))}>
           Back a player
@@ -76,7 +76,7 @@ export function AppShell({
   const fanLocked = fanMode && matches(pathname, FAN_MODE_LOCKED)
 
   useEffect(() => {
-    if (redirectToBilling) router.replace('/billing')
+    if (redirectToBilling) router.replace('/partners')
   }, [redirectToBilling, router])
 
   const shell = (
@@ -90,7 +90,7 @@ export function AppShell({
         ) : null}
         {redirectToBilling ? (
           <p role="status" className="py-16 text-center text-muted-foreground">
-            Your free tier has ended. Taking you to billing…
+            Your free tier has ended. Taking you to the Partner Program…
           </p>
         ) : fanLocked ? (
           <FanModeLock />

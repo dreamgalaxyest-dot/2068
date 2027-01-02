@@ -18,6 +18,7 @@ import {
   Radio,
   ShieldCheck,
   Swords,
+  Target,
   Trophy,
   UserRound,
   Users,
@@ -40,6 +41,7 @@ const PRIMARY: NavItem[] = [
   { href: '/', label: 'Cosmic Arena', icon: Orbit },
   { href: '/browse', label: 'Browse', icon: Compass },
   { href: '/crowdfund', label: '#CloutBook Live', icon: Coins },
+  { href: '/predictions', label: 'Predictions', icon: Target },
   { href: '/lounges', label: 'Game Lounges', icon: Gamepad2 },
   { href: '/tournaments', label: 'Brackets', icon: Trophy },
   { href: '/leaderboards', label: '7-Tier Leaderboards', icon: Crown },
@@ -48,13 +50,13 @@ const PRIMARY: NavItem[] = [
 ]
 
 const SECONDARY: NavItem[] = [
-  { href: '/matchmaking', label: 'Matchmaking', icon: Swords },
+  { href: '/matchmaking', label: 'Browse', icon: Swords },
   { href: '/matches', label: 'Matches', icon: Radio },
   { href: '/orbit', label: 'The Orbit', icon: MessageCircle },
   { href: '/wallet', label: 'Wallet', icon: Wallet },
   { href: '/squads', label: 'Squads', icon: Users },
   { href: '/news', label: 'News', icon: Newspaper },
-  { href: '/billing', label: 'Billing', icon: CreditCard },
+  { href: '/partners', label: 'Partner Program', icon: CreditCard },
   { href: '/profile', label: 'Profile', icon: UserRound },
   { href: '/help', label: 'How To', icon: CircleHelp },
   { href: '/support', label: 'Support', icon: LifeBuoy },
@@ -178,7 +180,7 @@ export function CosmicHeader({
 
           {viewer && fanMode ? (
             <Link
-              href="/billing"
+              href="/partners"
               className="hidden h-9 items-center gap-1.5 rounded-full border border-primary/50 bg-primary/15 px-3 text-xs font-bold whitespace-nowrap text-primary transition-colors hover:bg-primary/25 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:flex"
             >
               <span>Fan Mode</span>

@@ -99,7 +99,7 @@ const GUIDES: Guide[] = [
       'Open Crowdfund or a match card and press Back.',
       'Choose an amount. Your backing is recorded against that match and shown in your ledger.',
       'Not for Fame matches cannot be backed.',
-      'Track debts, repayments and payouts from Billing.',
+      'Track debts, repayments and payouts from the Partner Program pages.',
     ],
   },
   {
@@ -115,13 +115,13 @@ const GUIDES: Guide[] = [
   },
   {
     id: 'billing',
-    title: 'Billing and membership',
-    href: '/billing',
-    summary: 'Plans, payments and payouts.',
+    title: 'Partner Program and payments',
+    href: '/partners',
+    summary: 'Partner passes, Stripe checkout and Stripe Connect payouts.',
     steps: [
-      'Open Billing to choose a plan and manage your payment method.',
-      'View payment history and payout status from the same page.',
-      'Questions about a charge? Submit a Billing ticket on the Support page.',
+      'Open Partner Program to apply in Step 1, track paperwork and interview in Step 2, then unlock Step 3 checkout.',
+      'Payments, partner passes and payouts use Stripe and Stripe Connect only. PayPal is not used.',
+      'Questions about a charge? Submit a billing ticket on the Support page.',
     ],
   },
   {

@@ -20,7 +20,7 @@ export function MembershipPaywall() {
         membership. Your points, wallet balance and withdrawals stay yours and are never locked.
       </p>
       <div className="flex flex-wrap items-center justify-center gap-3">
-        <Link href="/billing" className={cn(buttonVariants({ size: 'lg' }))}>
+        <Link href="/partners" className={cn(buttonVariants({ size: 'lg' }))}>
           Choose a plan
         </Link>
         <Link href="/help" className={cn(buttonVariants({ variant: 'outline', size: 'lg' }))}>

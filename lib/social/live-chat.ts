@@ -1,6 +1,7 @@
 import 'server-only'
 import { pool } from '@/lib/db'
 import { FintechError } from '@/lib/fintech/errors'
+import { getDailyOracleUserId } from '@/lib/predictions/engine'
 
 const ROOM_ID = /^[a-zA-Z0-9_-]{1,80}$/
 const HISTORY = 60
@@ -21,7 +22,17 @@ export type LiveChatMessage = {
   name: string
   body: string
   isBroadcaster: boolean
+  /** Today's #1 predictor on the daily SR leaderboard. */
+  isOracle: boolean
   createdAt: string
+}
+
+let oracleCache: { id: string | null; at: number } = { id: null, at: 0 }
+async function currentOracleId(): Promise<string | null> {
+  if (Date.now() - oracleCache.at < 30_000) return oracleCache.id
+  const id = await getDailyOracleUserId().catch(() => null)
+  oracleCache = { id, at: Date.now() }
+  return id
 }
 
 export function assertRoomId(roomId: string) {
@@ -31,21 +42,25 @@ export function assertRoomId(roomId: string) {
 /** Returns messages newer than `afterId`, or the latest page when it is 0. */
 export async function listLiveChat(roomId: string, afterId = 0): Promise<LiveChatMessage[]> {
   assertRoomId(roomId)
-  const { rows } = await pool.query(
-    `select * from (
-       select id, name, body, is_broadcaster, created_at
-       from live_stream_chat
-       where room_id = $1 and id > $2
-       order by id desc
-       limit $3
-     ) t order by id asc`,
-    [roomId, Number.isSafeInteger(afterId) && afterId > 0 ? afterId : 0, HISTORY],
-  )
+  const [{ rows }, oracleId] = await Promise.all([
+    pool.query(
+      `select * from (
+         select id, user_id, name, body, is_broadcaster, created_at
+         from live_stream_chat
+         where room_id = $1 and id > $2
+         order by id desc
+         limit $3
+       ) t order by id asc`,
+      [roomId, Number.isSafeInteger(afterId) && afterId > 0 ? afterId : 0, HISTORY],
+    ),
+    currentOracleId(),
+  ])
   return rows.map((r) => ({
     id: Number(r.id),
     name: r.name as string,
     body: r.body as string,
     isBroadcaster: r.is_broadcaster as boolean,
+    isOracle: Boolean(oracleId && r.user_id === oracleId),
     createdAt: (r.created_at as Date).toISOString(),
   }))
 }

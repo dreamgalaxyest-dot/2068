@@ -61,6 +61,13 @@ export async function respond<T>(run: () => Promise<T>, init?: { status?: number
     if (error instanceof FintechError) return Response.json({ error: error.message, code: error.code }, { status: error.status })
     if (error instanceof HttpError) return Response.json({ error: error.message }, { status: error.status })
     console.error('[api] unexpected error', error)
+    // Postgres 42P01 = undefined_table: the code is deployed but a SQL migration has not been applied yet.
+    if ((error as { code?: string } | null)?.code === '42P01') {
+      return Response.json(
+        { error: 'This feature is not ready yet. The database setup is incomplete.', code: 'schema_outdated' },
+        { status: 503 },
+      )
+    }
     return Response.json({ error: 'Something went wrong.' }, { status: 500 })
   }
 }

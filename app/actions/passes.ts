@@ -11,7 +11,7 @@ export async function buyPass(passId: string): Promise<BuyPassResult> {
     const user = await getSessionUser()
     if (!user) return { error: 'Sign in to get a pass.' }
     const result = await purchasePass(user, passId)
-    revalidatePath('/billing')
+    revalidatePath('/partners/activate')
     revalidatePath('/wallet')
     return result
   } catch (error) {

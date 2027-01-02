@@ -10,7 +10,6 @@ export type ArenaWallet = typeof wallets.$inferSelect
 export type ArenaUser = { id: string; name: string; email?: string }
 
 const USERNAME = /^[A-Za-z0-9_]{3,20}$/
-const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/
 const HANDLE = /^[A-Za-z0-9 _.#-]{2,32}$/
 
 function candidateUsername(name: string): string {
@@ -53,7 +52,6 @@ export type ProfilePatch = {
   city?: unknown
   state?: unknown
   avatarUrl?: unknown
-  paypalPayoutEmail?: unknown
   psnId?: unknown
   xboxGamertag?: unknown
   steamId?: unknown
@@ -98,11 +96,6 @@ export async function updateProfile(user: ArenaUser, patch: ProfilePatch, databa
   if (patch.city !== undefined) set.city = optionalText(patch.city, 80)
   if (patch.state !== undefined) set.state = optionalText(patch.state, 40)
   if (patch.avatarUrl !== undefined) set.avatarUrl = avatarUrl(patch.avatarUrl)
-  if (patch.paypalPayoutEmail !== undefined) {
-    const email = optionalText(patch.paypalPayoutEmail, 254)?.toLowerCase() ?? null
-    if (email && !EMAIL.test(email)) throw new FintechError(400, 'Enter the email address of your PayPal account.', 'invalid_input')
-    set.paypalPayoutEmail = email
-  }
   for (const [key, column] of [
     ['psnId', 'psnId'],
     ['xboxGamertag', 'xboxGamertag'],

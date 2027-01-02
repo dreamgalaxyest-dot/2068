@@ -26,6 +26,7 @@ import {
 import { ensureProfile, type ArenaUser } from '@/lib/fintech/profiles'
 import { assertFloor, lockWallet } from '@/lib/fintech/wallet'
 import { lockMatchTicket, parseWagerCb, recordWagerOffer } from '@/lib/social/wagers'
+import { checkWagerAgainstBacking, parseBackingLimits, parsePlayerTarget } from '@/lib/match-limits'
 
 export type MatchSpec = {
   hostId: string
@@ -37,6 +38,10 @@ export type MatchSpec = {
   competitionKind: ArenaCompetitionKind
   splitKind: ArenaSplitKind
   participants: { userId: string; side: 'A' | 'B'; isCaptain: boolean; squadId?: string | null }[]
+  playerTarget?: number
+  minBackingCents?: number
+  /** null means no cap. */
+  maxBackingCents?: number | null
 }
 
 /** Inserts a match with its participants and a fresh unique stream key. Runs inside the caller's transaction. */
@@ -58,6 +63,9 @@ export async function insertMatch(tx: Tx, spec: MatchSpec) {
       flvPlaybackUrl: urls.flv,
       hlsPlaybackUrl: urls.hls,
       maxBackers: MAX_BACKERS_PER_MATCH,
+      playerTarget: spec.playerTarget ?? 2,
+      minBackingCents: spec.minBackingCents ?? 0,
+      maxBackingCents: spec.maxBackingCents ?? null,
     })
     .returning()
   await tx.insert(arenaMatchParticipants).values(
@@ -88,6 +96,10 @@ export type CreateMatchInput = {
   squadId?: unknown
   competitionKind?: unknown
   wagerCloutbucks?: unknown
+  /** Host-set players needed to start (1-100). */
+  playerTarget?: unknown
+  minBackingDollars?: unknown
+  maxBackingDollars?: unknown
 }
 
 /** Squad roster for a team entry. The squad must be active, led by `userId`, and unanimously approved. */
@@ -111,6 +123,13 @@ export async function createMatch(user: ArenaUser, input: CreateMatchInput, opts
   const gameTitle = typeof input.gameTitle === 'string' ? input.gameTitle.trim().slice(0, 80) : ''
   const crossplay = input.crossplay === true
   const wager = parseWagerCb(input.wagerCloutbucks)
+  const playerTarget = parsePlayerTarget(input.playerTarget)
+  if ('error' in playerTarget) throw new FintechError(400, playerTarget.error, 'invalid_player_target')
+  const backing = parseBackingLimits(input.minBackingDollars, input.maxBackingDollars)
+  if ('error' in backing) throw new FintechError(400, backing.error, 'invalid_backing_limits')
+  // The host's Min/Max backing limits also cap CloutBucks wagers on this match.
+  const wagerCheck = checkWagerAgainstBacking(wager, backing.minCents, backing.maxCents)
+  if ('error' in wagerCheck) throw new FintechError(400, wagerCheck.error, 'invalid_wager')
 
   const { profile } = await ensureProfile(user, database)
   return database.transaction(async (tx) => {
@@ -127,7 +146,20 @@ export async function createMatch(user: ArenaUser, input: CreateMatchInput, opts
     const splitKind: ArenaSplitKind =
       profile.isVerifiedCreator && profile.kycStatus === 'verified' ? 'creator_90_10' : 'flagship_70_30'
 
-    const match = await insertMatch(tx, { hostId: user.id, mode, genre, platform, crossplay, gameTitle, competitionKind, splitKind, participants })
+    const match = await insertMatch(tx, {
+      hostId: user.id,
+      mode,
+      genre,
+      platform,
+      crossplay,
+      gameTitle,
+      competitionKind,
+      splitKind,
+      participants,
+      playerTarget: playerTarget.value,
+      minBackingCents: backing.minCents,
+      maxBackingCents: backing.maxCents,
+    })
     if (wager > 0 && mode !== 'solo') await recordWagerOffer(tx, match.id, user.id, wager)
     return match
   })
@@ -197,6 +229,9 @@ function toPublicMatch(match: typeof arenaMatches.$inferSelect) {
     winnerId: match.winnerId,
     winnerSide: match.winnerSide,
     maxBackers: match.maxBackers,
+    playerTarget: match.playerTarget,
+    minBackingCents: match.minBackingCents,
+    maxBackingCents: match.maxBackingCents,
     backerCount: match.backerCount,
     escrowTotal: match.escrowTotal,
     platformFee: match.platformFee,

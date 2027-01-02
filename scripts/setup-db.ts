@@ -1,7 +1,6 @@
 import { existsSync } from 'node:fs'
-import { readdir, readFile } from 'node:fs/promises'
-import path from 'node:path'
 import { createPool, resolveConnectionString } from '../lib/db/connection'
+import { runMigrations } from '../lib/db/migrate'
 
 function loadLocalEnv() {
   for (const file of ['.env.local', '.env']) {
@@ -23,38 +22,19 @@ async function main() {
     return
   }
 
-  const root = process.cwd()
-  const files = (await readdir(root)).filter((name) => /^\d{3}-.+\.sql$/.test(name)).sort()
-  if (files.length === 0) {
-    console.error('No numbered SQL migration files were found in the project root.')
-    process.exitCode = 1
-    return
-  }
-
   const pool = createPool({ max: 1 })
   try {
     const client = await pool.connect()
     try {
-      for (const file of files) {
-        const sql = await readFile(path.join(root, file), 'utf8')
-        await client.query('BEGIN')
-        try {
-          await client.query(sql)
-          await client.query('COMMIT')
-          console.log(`Applied ${file}`)
-        } catch (error) {
-          await client.query('ROLLBACK').catch(() => undefined)
-          const message = error instanceof Error ? error.message : String(error)
-          throw new Error(`${file} failed: ${message}`)
-        }
-      }
+      const { applied } = await runMigrations(client, { root: process.cwd() })
+      if (applied.length === 0) console.log('Database schema is up to date (no new migrations).')
     } finally {
       client.release()
     }
     const result = await pool.query<{ count: number }>(
       "SELECT count(*)::int AS count FROM information_schema.tables WHERE table_schema = 'public'",
     )
-    console.log(`Database schema is ready (${files.length} migration files, ${result.rows[0]?.count ?? 0} tables).`)
+    console.log(`Database schema is ready (${result.rows[0]?.count ?? 0} tables).`)
   } finally {
     await pool.end()
   }

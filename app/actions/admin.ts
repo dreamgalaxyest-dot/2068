@@ -96,7 +96,7 @@ export const runPayoutsAction = async () =>
     await requireStaffRole(await requireUser(), 'super')
     const result = await runPayouts()
     if (result.skipped) throw new HttpError(503, result.skipped)
-    return `${result.submitted} sent to PayPal, ${result.held} held (missing PayPal link or identity check).`
+    return `${result.submitted} sent through Stripe Connect, ${result.held} held (Stripe onboarding or payout setup incomplete).`
   }, ['/admin/payouts'])
 
 export async function updateAuditEntryAction(id: string, _prev: AdminState, formData: FormData): Promise<AdminState> {

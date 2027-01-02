@@ -183,6 +183,7 @@ export type NotificationType =
   | 'payout'
   | 'announcement'
   | 'friend_call'
+  | 'prediction_result'
   | 'system'
 
 export const notifications = pgTable('notifications', {
@@ -389,6 +390,10 @@ export const arenaMatches = pgTable(
     winnerSide: text('winner_side').$type<'A' | 'B'>(),
     verificationProofUrl: text('verification_proof_url'),
     maxBackers: integer('max_backers').notNull().default(100),
+    playerTarget: integer('player_target').notNull().default(2),
+    minBackingCents: integer('min_backing_cents').notNull().default(0),
+    /** null means no cap. */
+    maxBackingCents: integer('max_backing_cents'),
     backerCount: integer('backer_count').notNull().default(0),
     escrowTotal: numeric('escrow_total', { precision: 12, scale: 2 }).notNull().default('0.00'),
     platformFee: numeric('platform_fee', { precision: 12, scale: 2 }),
@@ -412,6 +417,11 @@ export const arenaMatches = pgTable(
     check('arena_matches_kind_chk', sql`${t.competitionKind} in ('standard', 'tournament', 'world_championship')`),
     check('arena_matches_split_chk', sql`${t.splitKind} in ('flagship_70_30', 'creator_90_10')`),
     check('arena_matches_max_backers_chk', sql`${t.maxBackers} between 1 and 100`),
+    check('arena_matches_player_target_chk', sql`${t.playerTarget} between 1 and 100`),
+    check(
+      'arena_matches_backing_limits_chk',
+      sql`${t.minBackingCents} >= 0 and (${t.maxBackingCents} is null or (${t.maxBackingCents} >= ${t.minBackingCents} and ${t.maxBackingCents} <= 1000000))`,
+    ),
     check('arena_matches_backer_cap_chk', sql`${t.backerCount} <= ${t.maxBackers}`),
     check('arena_matches_escrow_nonneg', sql`${t.escrowTotal} >= 0`),
   ],

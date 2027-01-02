@@ -11,7 +11,7 @@ export const SUPPORT_CATEGORIES = [
   { id: 'security', label: 'Security, 2FA and identity verification' },
   { id: 'matchmaking', label: 'Matchmaking and lobbies' },
   { id: 'match-result', label: 'Match result dispute' },
-  { id: 'billing', label: 'Billing, backing and payouts' },
+  { id: 'billing', label: 'Partner Program, backing and payouts' },
   { id: 'tournament', label: 'Tournaments' },
   { id: 'bug', label: 'Report a bug' },
   { id: 'other', label: 'Something else' },

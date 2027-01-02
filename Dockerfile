@@ -12,4 +12,5 @@ EXPOSE 3000
 RUN mkdir -p /app /home/appjet && chown -R 10001:10001 /app /home/appjet
 ENV HOME=/home/appjet
 USER 10001:10001
-CMD ["npm","start"]
+# Apply pending SQL migrations before serving, so a new release never runs against missing tables.
+CMD ["sh","-c","npm run db:setup && exec npm start"]

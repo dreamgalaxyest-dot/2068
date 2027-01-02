@@ -135,7 +135,7 @@ test('Friend FaceTime code never imports competitive match or matchmaking module
     'components/facetime/facetime-layer.tsx',
     'components/facetime/facetime-provider.tsx',
     'components/facetime/facetime-call-button.tsx',
-    'components/facetime/facetime-home.tsx',
+    'components/orbit/orbit-calls.tsx',
   ]
   const forbidden = [
     '@/lib/matchmaking',

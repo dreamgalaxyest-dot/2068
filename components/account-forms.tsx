@@ -1,20 +1,15 @@
 'use client'
 
-import { useActionState, useState, useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { Loader2 } from 'lucide-react'
 import {
   cancelSubscriptionAction,
-  linkPayoutAction,
   refreshIdentityAction,
+  refreshPayoutStatusAction,
   startIdentityAction,
-  unlinkPayoutAction,
-  type BillingState,
+  startStripePayoutAction,
 } from '@/app/actions/billing'
 import { Button } from '@/components/ui/button'
-import { cn } from '@/lib/utils'
-
-const fieldClass =
-  'w-full rounded-lg border border-input bg-secondary/60 px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none'
 
 function useRun() {
   const [pending, start] = useTransition()
@@ -49,34 +44,46 @@ export function CancelButton({ cancelling }: { cancelling: boolean }) {
   )
 }
 
-export function PayoutForm({ email }: { email: string | null }) {
-  const [state, action, pending] = useActionState<BillingState, FormData>(linkPayoutAction, {})
-  const unlink = useRun()
+/** Starts Stripe Connect onboarding. Replaces the old PayPal email form. */
+export function StripePayoutButton({ connected, payoutsEnabled }: { connected: boolean; payoutsEnabled: boolean }) {
+  const { pending, error, run } = useRun()
+  const refresh = useRun()
+
   return (
     <div className="flex flex-col gap-3">
-      <form action={action} className="flex flex-col gap-3 sm:flex-row sm:items-end">
-        <label className="flex flex-1 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">PayPal email (linked to your bank in PayPal)</span>
-          <input name="paypalEmail" type="email" required maxLength={254} defaultValue={email ?? ''} autoComplete="email" className={fieldClass} />
-        </label>
-        <label className="flex flex-1 flex-col gap-1.5">
-          <span className="text-xs font-medium text-muted-foreground">Current password (to confirm)</span>
-          <input name="password" type="password" required autoComplete="current-password" className={fieldClass} />
-        </label>
-        <Button type="submit" disabled={pending} className="px-4">
+      <div className="flex flex-wrap gap-2">
+        <Button
+          disabled={pending}
+          className="px-4"
+          onClick={() =>
+            run(async () => {
+              const result = await startStripePayoutAction()
+              if ('url' in result) {
+                window.location.assign(result.url)
+                return undefined
+              }
+              return result
+            })
+          }
+        >
           {pending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
-          {email ? 'Update' : 'Link account'}
+          {payoutsEnabled ? 'Manage Stripe payouts' : connected ? 'Continue Stripe onboarding' : 'Set up Stripe payouts'}
         </Button>
-      </form>
-      <p role="status" className={cn('text-sm', state.error ? 'text-destructive' : 'text-success')}>
-        {state.error ?? (state.ok ? 'Payout account saved' : '')}
+        {connected && !payoutsEnabled ? (
+          <Button variant="outline" disabled={refresh.pending} className="px-4" onClick={() => refresh.run(() => refreshPayoutStatusAction())}>
+            {refresh.pending ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
+            Check payout status
+          </Button>
+        ) : null}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {payoutsEnabled
+          ? 'Stripe Connect payout account is active.'
+          : connected
+            ? 'Stripe Connect setup is started. Finish onboarding and add your 1099 tax details in Stripe.'
+            : 'No Stripe Connect payout account yet.'}
       </p>
-      {email ? (
-        <Button variant="outline" disabled={unlink.pending} onClick={() => unlink.run(() => unlinkPayoutAction())} className="self-start px-4">
-          Unlink account
-        </Button>
-      ) : null}
-      <ErrorLine error={unlink.error} />
+      <ErrorLine error={error ?? refresh.error} />
     </div>
   )
 }

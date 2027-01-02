@@ -14,8 +14,8 @@ export const ARENA_GENRES: readonly ArenaGenre[] = ['basketball', 'fighting', 'f
 export const ARENA_PLATFORMS: readonly ArenaPlatform[] = ['playstation', 'xbox', 'steam']
 export const COMPETITION_KINDS: readonly ArenaCompetitionKind[] = ['standard', 'tournament', 'world_championship']
 
-/** Mandatory wallet floor: a wallet must still hold this much available after backing, and to create a match. */
-export const WALLET_FLOOR_CENTS = 2500
+/** Wallet floor for cash backing. Hosts can set custom Min/Max backing limits starting at $0 / 0 CB. */
+export const WALLET_FLOOR_CENTS = 0
 
 /** Hard cap on distinct backers per match. The schema also enforces it with a CHECK constraint. */
 export const MAX_BACKERS_PER_MATCH = 100

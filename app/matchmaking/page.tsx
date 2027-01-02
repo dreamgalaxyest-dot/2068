@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import { AdSlot } from '@/components/ad-slot'
 import { PageHeader, Panel, EmptyState } from '@/components/panel'
 import { MatchmakingQueue } from '@/components/matchmaking-queue'
 import { MatchmakingHub } from '@/components/matchmaking-hub'
@@ -34,6 +35,7 @@ export default async function MatchmakingPage({ searchParams }: { searchParams: 
         title="Matchmaking"
         description="Queue for solo ranked lobbies or head-to-head 1v1 duels. Every result moves your skill rating."
       />
+      <AdSlot format="horizontal" />
       <Panel>
         <MatchmakingHub challenges={challenges ?? []} viewerId={viewer?.userId ?? null} viewerTier={viewerTier} initialHigherOnly={higher === '1'} />
       </Panel>

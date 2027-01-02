@@ -6,7 +6,7 @@ import useSWR from 'swr'
 import { Heart, MessageCircle, Send } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-type Message = { id: number; name: string; body: string; isBroadcaster: boolean; createdAt: string }
+type Message = { id: number; name: string; body: string; isBroadcaster: boolean; isOracle?: boolean; createdAt: string }
 type Reaction = { id: number; name: string; emoji: string; createdAt: string; mine: boolean }
 type ReactionData = { reactions: Reaction[]; counts: Record<string, number>; total: number }
 
@@ -97,6 +97,7 @@ export function LiveChatOverlay({ roomId, className }: { roomId: string; classNa
           <span className={cn('mr-1.5 font-bold', m.isBroadcaster ? 'text-primary' : 'text-cyan-300')}>
             {m.name}
             {m.isBroadcaster ? <span className="ml-1 rounded bg-primary px-1 py-0.5 text-[10px] font-bold text-primary-foreground">HOST</span> : null}
+            {m.isOracle ? <span className="ml-1 rounded bg-gold px-1 py-0.5 text-[10px] font-bold text-black">DAILY CLOUT ORACLE</span> : null}
           </span>
           {m.body}
         </p>
@@ -190,6 +191,8 @@ export function LiveChatPanel({ roomId, signedIn, className }: { roomId: string;
             <span className={`mr-1.5 font-bold ${m.isBroadcaster ? 'text-primary' : 'text-foreground'}`}>
               {m.name}
               {m.isBroadcaster ? <span className="ml-1 rounded bg-primary px-1 py-0.5 text-[10px] font-bold text-primary-foreground">HOST</span> : null}
+              {m.isOracle ? <span className="ml-1 rounded bg-gold px-1 py-0.5 text-[10px] font-bold text-black">DAILY CLOUT ORACLE</span> : null}
+            {m.isOracle ? <span className="ml-1 rounded bg-gold px-1 py-0.5 text-[10px] font-bold text-black">DAILY CLOUT ORACLE</span> : null}
             </span>
             {m.body}
           </li>
