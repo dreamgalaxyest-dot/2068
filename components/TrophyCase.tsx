@@ -41,17 +41,21 @@ const awardDesigns = [
   { category: "plaque", label: "COLLECTOR PLAQUES" },
 ] as const;
 
+const SHOWCASE_ART = "/trophy-showcase";
+
 function formatDate(value: string) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   return date.toLocaleDateString("en-US", { dateStyle: "medium" }).toUpperCase();
 }
 
+/** Renders the trophy artwork. Each exhibit uses a photoreal 3D render on black; screen blending melts the black into the room. */
 function TrophyArtwork({ award }: { award: TrophyAward }) {
   if (award.category === "ring") {
     return (
       <div className="dge-ring-art">
-        <div className="dge-ring-stone">✦</div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`${SHOWCASE_ART}/ring.webp`} alt={award.name} draggable={false} />
       </div>
     );
   }
@@ -59,84 +63,17 @@ function TrophyArtwork({ award }: { award: TrophyAward }) {
   if (award.category === "mvp") {
     return (
       <div className="dge-crystal-art">
-        <div className="dge-crystal-orbit" />
-        <div className="dge-crystal-shape">✧</div>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`${SHOWCASE_ART}/mvp.webp`} alt={award.name} draggable={false} />
       </div>
     );
   }
 
   if (award.category === "rookie") {
-    // Silver winged statuette with cyan light seams, like the reference.
     return (
-      <div className="dge-wing-art" aria-hidden="true">
-        <svg viewBox="0 0 170 200" role="presentation">
-          <defs>
-            <linearGradient id="dgeWingSilver" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#ffffff" />
-              <stop offset="35%" stopColor="#c3d0e6" />
-              <stop offset="68%" stopColor="#72819e" />
-              <stop offset="100%" stopColor="#e6eefb" />
-            </linearGradient>
-            <linearGradient id="dgeWingCyan" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#d5fbff" />
-              <stop offset="100%" stopColor="#38c9ff" />
-            </linearGradient>
-          </defs>
-          {/* Left wing blades */}
-          <path
-            d="M82 176 C 74 142 58 116 28 88 C 54 98 76 118 88 146 Z"
-            fill="url(#dgeWingSilver)"
-            stroke="#e9f8ff"
-            strokeWidth="1.2"
-          />
-          <path
-            d="M84 162 C 78 122 66 92 42 58 C 66 74 84 100 92 134 Z"
-            fill="url(#dgeWingSilver)"
-            stroke="#e9f8ff"
-            strokeWidth="1.2"
-          />
-          <path
-            d="M86 150 C 84 108 84 76 82 42 C 94 72 98 108 96 150 Z"
-            fill="url(#dgeWingSilver)"
-            stroke="#e9f8ff"
-            strokeWidth="1.2"
-          />
-          {/* Right wing blades */}
-          <path
-            d="M88 176 C 96 142 112 116 142 88 C 116 98 94 118 82 146 Z"
-            fill="url(#dgeWingSilver)"
-            stroke="#e9f8ff"
-            strokeWidth="1.2"
-          />
-          <path
-            d="M86 162 C 92 122 104 92 128 58 C 104 74 86 100 78 134 Z"
-            fill="url(#dgeWingSilver)"
-            stroke="#e9f8ff"
-            strokeWidth="1.2"
-          />
-          <path
-            d="M84 150 C 86 108 86 76 88 42 C 76 72 72 108 74 150 Z"
-            fill="url(#dgeWingSilver)"
-            stroke="#e9f8ff"
-            strokeWidth="1.2"
-          />
-          {/* Cyan light seams */}
-          <path
-            d="M85 170 L 85 60 M 64 132 C 58 114 50 100 38 86 M 106 132 C 112 114 120 100 132 86"
-            fill="none"
-            stroke="url(#dgeWingCyan)"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-          />
-          {/* Base */}
-          <path
-            d="M58 176 H 112 L 124 194 H 46 Z"
-            fill="url(#dgeWingSilver)"
-            stroke="#dff4ff"
-            strokeWidth="1.5"
-          />
-          <path d="M52 187 H 118" fill="none" stroke="#5fe0ff" strokeWidth="2.2" />
-        </svg>
+      <div className="dge-wing-art">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={`${SHOWCASE_ART}/rookie.webp`} alt={award.name} draggable={false} />
       </div>
     );
   }
@@ -144,73 +81,31 @@ function TrophyArtwork({ award }: { award: TrophyAward }) {
   if (award.category === "plaque") {
     const gold = award.tier === "gold";
     return (
-      <div className={`dge-slab ${gold ? "gold" : "silver"}`}>
-        <span className="dge-slab-crest">BR</span>
-        <span className="dge-slab-brand">DREAMGALAXYEST</span>
-        <span className="dge-slab-tier">
-          {gold ? "SUPERNOVA GOLD" : "SILVER NOVA"}
-        </span>
-        {award.wins ? (
-          <span className="dge-slab-wins">{award.wins} WINS</span>
-        ) : null}
+      <div className={`dge-slab-art ${gold ? "gold" : "silver"}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={`${SHOWCASE_ART}/${gold ? "plaque-gold" : "plaque-silver"}.webp`}
+          alt={award.name}
+          draggable={false}
+        />
+        <div className="dge-slab-engraving">
+          <span className="dge-engrave-crest" aria-hidden="true">✦</span>
+          <span className="dge-engrave-brand">DREAMGALAXYEST</span>
+          <span className="dge-engrave-tier">
+            {gold ? "SUPERNOVA GOLD" : "SILVER NOVA"}
+          </span>
+          {award.wins ? (
+            <span className="dge-engrave-wins">{award.wins} WINS</span>
+          ) : null}
+        </div>
       </div>
     );
   }
 
   return (
     <div className="dge-cup-art">
-      <svg viewBox="0 0 180 190" role="img" aria-label="Championship trophy">
-        <defs>
-          <linearGradient id="dgeMetal" x1="0" y1="0" x2="1" y2="1">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="35%" stopColor="#9aa9c4" />
-            <stop offset="60%" stopColor="#e4c77b" />
-            <stop offset="100%" stopColor="#596a8b" />
-          </linearGradient>
-          <radialGradient id="dgeGalaxy" cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="40%" stopColor="#a48bff" />
-            <stop offset="100%" stopColor="#2a1c66" stopOpacity="0" />
-          </radialGradient>
-        </defs>
-        <path
-          d="M55 18 H125 L119 88
-          Q116 115 103 125 L103 153 H77
-          V125 Q64 115 61 88 Z"
-          fill="url(#dgeMetal)"
-          stroke="#d8eaff"
-          strokeWidth="3"
-        />
-        <ellipse
-          className="dge-galaxy-core"
-          cx="90"
-          cy="52"
-          rx="21"
-          ry="9"
-          fill="url(#dgeGalaxy)"
-          transform="rotate(-18 90 52)"
-        />
-        <path
-          d="M55 30 H27 Q22 85 67 94
-          M125 30 H153 Q158 85 113 94"
-          fill="none"
-          stroke="url(#dgeMetal)"
-          strokeWidth="11"
-        />
-        <path d="M79 150 H101 L110 166 H70 Z" fill="url(#dgeMetal)" />
-        <path
-          d="M57 166 H123 V180 H57 Z"
-          fill="url(#dgeMetal)"
-          stroke="#bdeaff"
-          strokeWidth="2"
-        />
-        <path
-          d="M90 39 L98 61 L90 78 L82 61 Z"
-          fill="#8b75ff"
-          stroke="#fff"
-          strokeWidth="1.5"
-        />
-      </svg>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={`${SHOWCASE_ART}/cup.webp`} alt={award.name} draggable={false} />
     </div>
   );
 }
@@ -247,6 +142,7 @@ export default function TrophyCase({ awards, ownerName, earnedCount }: TrophyCas
       aria-label={`${ownerName} trophy case`}
     >
       <div className="dge-room-floor" aria-hidden="true" />
+      <div className="dge-room-aurora" aria-hidden="true" />
 
       <header className="dge-trophy-header">
         <p className="dge-brand">DREAMGALAXYEST</p>

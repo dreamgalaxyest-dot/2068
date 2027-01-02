@@ -799,3 +799,299 @@
   color: #9cc2dc;
   text-shadow: none;
 }
+
+/* ---------- Photoreal showcase artwork ---------- */
+
+/* A soft moving aurora behind the room adds depth and color behind the glass. */
+.dge-room-aurora {
+  position: absolute;
+  inset: -20% -10% auto -10%;
+  height: 75%;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 36% 48% at 20% 55%, rgba(64, 160, 255, .28), transparent 70%),
+    radial-gradient(ellipse 34% 50% at 80% 50%, rgba(150, 80, 255, .26), transparent 70%),
+    radial-gradient(ellipse 40% 40% at 50% 35%, rgba(90, 220, 255, .16), transparent 72%);
+  filter: blur(14px);
+  animation: dge-aurora 14s ease-in-out infinite alternate;
+}
+
+.dge-exhibit .dge-spot {
+  background: linear-gradient(to bottom, rgba(150, 225, 255, 0), rgba(125, 215, 255, .24));
+  filter: blur(10px);
+}
+
+.dge-artwork {
+  transition: transform .45s ease, filter .45s ease;
+}
+
+.dge-exhibit:hover .dge-artwork {
+  transform: translateY(-6px) scale(1.035);
+}
+
+/* Shared 3D render wrapper: the black backdrop is removed by screen blending. */
+.dge-cup-art,
+.dge-ring-art,
+.dge-crystal-art,
+.dge-wing-art {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  max-width: 188px;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  transform: none;
+  background: none;
+  box-shadow: none;
+  filter: drop-shadow(0 12px 16px rgba(0, 0, 0, .65)) drop-shadow(0 0 20px rgba(120, 205, 255, .45));
+}
+
+.dge-cup-art img,
+.dge-ring-art img,
+.dge-crystal-art img,
+.dge-wing-art img {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center bottom;
+  mix-blend-mode: screen;
+  user-select: none;
+  animation: dge-float 6.5s ease-in-out infinite;
+}
+
+.dge-ring-art {
+  width: 100%;
+  max-width: 168px;
+}
+
+.dge-ring-art img {
+  object-position: center 42%;
+  animation-delay: -1.4s;
+}
+
+.dge-ring-art::after {
+  display: none;
+}
+
+.dge-crystal-art {
+  width: 100%;
+  max-width: 188px;
+  min-height: 100%;
+}
+
+.dge-crystal-art img {
+  animation-delay: -2.6s;
+}
+
+.dge-wing-art {
+  max-width: 186px;
+  filter: drop-shadow(0 12px 16px rgba(0, 0, 0, .65)) drop-shadow(0 0 20px rgba(120, 215, 255, .5));
+}
+
+.dge-wing-art img {
+  animation-delay: -3.8s;
+}
+
+.dge-cup-art img {
+  animation-delay: -.6s;
+}
+
+/* Halo behind each exhibit. Live awards burn brighter; open ones stay cool and dim. */
+.dge-artwork::before {
+  content: "";
+  position: absolute;
+  inset: 2% 0 6%;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 52%, rgba(105, 195, 255, .3), rgba(130, 95, 255, .12) 46%, transparent 72%);
+  filter: blur(9px);
+  opacity: .7;
+  transition: opacity .4s ease;
+}
+
+.dge-exhibit.ring .dge-artwork::before {
+  inset: 12% 4%;
+  background: radial-gradient(ellipse at 50% 50%, rgba(176, 122, 255, .42), rgba(110, 185, 255, .16) 48%, transparent 74%);
+}
+
+.dge-exhibit.mvp .dge-artwork::before {
+  inset: -2% -4% 4%;
+  background: radial-gradient(ellipse at 50% 48%, rgba(110, 225, 255, .36), rgba(170, 120, 255, .16) 48%, transparent 74%);
+}
+
+.dge-exhibit.live .dge-artwork::before {
+  opacity: 1;
+  animation: dge-halo 4.8s ease-in-out infinite alternate;
+}
+
+/* Engraved collector plaques: photo slab with crisp lettering set into the blank plate. */
+.dge-slab-art {
+  position: relative;
+  width: 118px;
+  max-width: 100%;
+  aspect-ratio: 3 / 4;
+  filter: drop-shadow(0 12px 16px rgba(0, 0, 0, .65)) drop-shadow(0 0 18px rgba(255, 190, 80, .35));
+}
+
+.dge-slab-art.silver {
+  filter: drop-shadow(0 12px 16px rgba(0, 0, 0, .65)) drop-shadow(0 0 18px rgba(140, 215, 255, .42));
+}
+
+.dge-slab-art img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  mix-blend-mode: screen;
+  user-select: none;
+  animation: dge-float 7s ease-in-out infinite;
+  animation-delay: -2s;
+}
+
+.dge-slab-engraving {
+  position: absolute;
+  left: 28%;
+  right: 25%;
+  top: 23%;
+  bottom: 25%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.dge-slab-art.gold .dge-slab-engraving {
+  color: #3a2707;
+  text-shadow: 0 1px 0 rgba(255, 238, 190, .45);
+}
+
+.dge-slab-art.silver .dge-slab-engraving {
+  color: #1f2c3c;
+  text-shadow: 0 1px 0 rgba(240, 250, 255, .5);
+}
+
+.dge-engrave-crest {
+  font-size: 11px;
+  line-height: 1;
+  opacity: .85;
+}
+
+.dge-engrave-brand {
+  font-size: 5px;
+  font-weight: 800;
+  letter-spacing: .1em;
+  opacity: .85;
+}
+
+.dge-engrave-tier {
+  margin-top: 3px;
+  font-size: 7px;
+  font-weight: 900;
+  letter-spacing: .04em;
+  line-height: 1.15;
+}
+
+.dge-engrave-wins {
+  font-size: 6px;
+  font-weight: 800;
+  letter-spacing: .08em;
+}
+
+.dge-exhibit.unclaimed .dge-artwork img {
+  opacity: 1;
+  filter: saturate(.4) brightness(.78) contrast(.95);
+}
+
+.dge-exhibit.unclaimed .dge-slab-art {
+  filter: grayscale(.85) drop-shadow(0 12px 16px rgba(0, 0, 0, .65));
+}
+
+.dge-exhibit.live .dge-artwork img {
+  filter: saturate(1.08) brightness(1.04) drop-shadow(0 0 22px rgba(120, 200, 255, .4));
+}
+
+.dge-exhibit.live.ring .dge-artwork img {
+  filter: saturate(1.1) brightness(1.03) drop-shadow(0 0 24px rgba(176, 122, 255, .5));
+}
+
+.dge-exhibit.live.plaque .dge-artwork img {
+  filter: saturate(1.06) brightness(1.04) drop-shadow(0 0 22px rgba(255, 200, 90, .38));
+}
+
+@keyframes dge-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes dge-halo {
+  from { opacity: .65; transform: scale(.97); }
+  to { opacity: 1; transform: scale(1.04); }
+}
+
+@keyframes dge-aurora {
+  from { transform: translate3d(-2%, 0, 0) scale(1); opacity: .8; }
+  to { transform: translate3d(2%, 2%, 0) scale(1.08); opacity: 1; }
+}
+
+@media (max-width: 600px) {
+  .dge-slab-art {
+    width: 96px;
+  }
+
+  .dge-ring-art,
+  .dge-crystal-art {
+    transform: none;
+    margin-bottom: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dge-room-aurora,
+  .dge-cup-art img,
+  .dge-ring-art img,
+  .dge-crystal-art img,
+  .dge-wing-art img,
+  .dge-slab-art img,
+  .dge-exhibit.live .dge-artwork::before {
+    animation: none;
+  }
+}
+
+/* Tighter engraving box that sits inside the blank plate of the plaque photo. */
+.dge-slab-engraving {
+  left: 33%;
+  right: 30%;
+  top: 21%;
+  bottom: 27%;
+  gap: 1px;
+}
+
+.dge-engrave-crest { font-size: 9px; }
+.dge-engrave-brand { font-size: 3.6px; letter-spacing: .06em; overflow-wrap: anywhere; }
+.dge-engrave-tier { font-size: 5.8px; letter-spacing: .02em; line-height: 1.12; overflow-wrap: anywhere; }
+.dge-engrave-wins { font-size: 5px; letter-spacing: .05em; }
+
+/* The ring render has wide black margins; scale it up so it matches the other trophies. */
+.dge-ring-art {
+  transform: scale(1.28);
+  transform-origin: center bottom;
+}
+
+@media (max-width: 600px) {
+  .dge-ring-art {
+    transform: scale(1.16);
+  }
+}
