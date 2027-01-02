@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import Link from 'next/link'
 import {
   Camera,
+  Cast,
   Check,
   ExternalLink,
   Flame,
@@ -21,10 +22,11 @@ import { supportsScreenShare } from '@/lib/live/live-session'
 import { QUALITY_PRESETS, type QualityPreset } from '@/lib/live/types'
 import { ArenaBadges, CosmicBackdrop, DgGlowLogo } from './cosmic-arena'
 import { LiveStage } from './live-stage'
+import { ObsIngestPanel } from './obs-ingest-panel'
 import { cn } from '@/lib/utils'
 
-type SourceId = 'native' | 'twitch' | 'youtube' | 'kick'
-type ExternalSource = Exclude<SourceId, 'native'>
+type SourceId = 'native' | 'obs' | 'twitch' | 'youtube' | 'kick'
+type ExternalSource = Exclude<SourceId, 'native' | 'obs'>
 
 const noopSubscribe = () => () => {}
 
@@ -36,6 +38,7 @@ const CARDS: { id: SourceId; title: string; detail: string; icon: LucideIcon; ba
     icon: MonitorUp,
     badge: 'Primary',
   },
+  { id: 'obs', title: 'OBS / Streamlabs', detail: 'Get a persistent stream key and RTMP server for your encoder.', icon: Cast },
   { id: 'twitch', title: 'Twitch', detail: 'Embed your Twitch channel in your DG live room.', icon: Tv },
   { id: 'youtube', title: 'YouTube', detail: 'Embed a YouTube live broadcast with DG live chat.', icon: Play },
   { id: 'kick', title: 'Kick', detail: 'Embed your Kick channel with DG live chat.', icon: Flame },
@@ -72,6 +75,7 @@ export function GoLiveStudio({ roomId, userName }: { roomId: string; userName: s
   const canShareScreen = useSyncExternalStore(noopSubscribe, supportsScreenShare, () => false)
   const [source, setSource] = useState<SourceId>('native')
   const [facecam, setFacecam] = useState(true)
+  const [facing, setFacing] = useState<'user' | 'environment'>('user')
   const [quality, setQuality] = useState<QualityPreset['id']>('high')
   const [inputs, setInputs] = useState<Record<ExternalSource, string>>({ twitch: '', youtube: '', kick: '' })
   const [externalBusy, setExternalBusy] = useState(false)
@@ -100,14 +104,14 @@ export function GoLiveStudio({ roomId, userName }: { roomId: string; userName: s
     setError(null)
     try {
       if (kind === 'screen') await session.goLive({ source: 'screen', facecam })
-      else await session.goLive({ source: 'camera', facing: 'user' })
+      else await session.goLive({ source: 'camera', facing })
     } catch {
       setError('Camera or screen access is unavailable here. Allow permissions and try again, or go live with Twitch, YouTube or Kick.')
     }
   }
 
   async function announce() {
-    if (source === 'native') return
+    if (source === 'native' || source === 'obs') return
     const platform = source
     const value = inputs[platform].trim()
     if (!value) {
@@ -278,6 +282,23 @@ export function GoLiveStudio({ roomId, userName }: { roomId: string; userName: s
                       {state.micOn ? <Mic className="size-4" aria-hidden /> : <MicOff className="size-4" aria-hidden />}
                       {state.micOn ? 'Mic on' : 'Mic muted'}
                     </button>
+                    <div role="radiogroup" aria-label="Camera for camera broadcasts" className="flex h-10 items-center gap-1 rounded-full border border-white/25 bg-white/10 p-1">
+                      {(['user', 'environment'] as const).map((f) => (
+                        <button
+                          key={f}
+                          type="button"
+                          role="radio"
+                          aria-checked={facing === f}
+                          onClick={() => setFacing(f)}
+                          className={cn(
+                            'h-8 rounded-full px-3 text-xs font-bold focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-none',
+                            facing === f ? 'bg-white text-black' : 'text-zinc-200',
+                          )}
+                        >
+                          {f === 'user' ? 'Front camera' : 'Rear camera'}
+                        </button>
+                      ))}
+                    </div>
                     {canShareScreen ? (
                       <label className="flex h-10 cursor-pointer items-center gap-2 rounded-full border border-white/25 bg-white/10 px-3 text-xs font-bold">
                         <input
@@ -348,6 +369,8 @@ export function GoLiveStudio({ roomId, userName }: { roomId: string; userName: s
                     </>
                   )}
                 </>
+              ) : source === 'obs' ? (
+                <ObsIngestPanel />
               ) : (
                 <form
                   className="flex flex-col gap-3"

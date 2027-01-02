@@ -9,6 +9,7 @@ import {
   ChevronDown,
   CircleHelp,
   Coins,
+  Compass,
   CreditCard,
   Gamepad2,
   LifeBuoy,
@@ -37,6 +38,7 @@ type NavItem = { href: string; label: string; icon: LucideIcon }
 
 const PRIMARY: NavItem[] = [
   { href: '/', label: 'Cosmic Arena', icon: Orbit },
+  { href: '/browse', label: 'Browse', icon: Compass },
   { href: '/crowdfund', label: '#CloutBook Live', icon: Coins },
   { href: '/lounges', label: 'Game Lounges', icon: Gamepad2 },
   { href: '/tournaments', label: 'Brackets', icon: Trophy },
@@ -49,7 +51,6 @@ const SECONDARY: NavItem[] = [
   { href: '/matchmaking', label: 'Matchmaking', icon: Swords },
   { href: '/matches', label: 'Matches', icon: Radio },
   { href: '/orbit', label: 'The Orbit', icon: MessageCircle },
-  { href: '/facetime', label: 'FaceTime', icon: Video },
   { href: '/wallet', label: 'Wallet', icon: Wallet },
   { href: '/squads', label: 'Squads', icon: Users },
   { href: '/news', label: 'News', icon: Newspaper },

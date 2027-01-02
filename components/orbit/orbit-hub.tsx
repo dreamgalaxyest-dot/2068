@@ -22,6 +22,7 @@ import {
 } from 'lucide-react'
 import { LiveBadge } from '@/components/live-badge'
 import { OrbitCallPanel } from '@/components/orbit/orbit-call-panel'
+import { OrbitCalls } from '@/components/orbit/orbit-calls'
 import { FaceTimeCallButton } from '@/components/facetime/facetime-call-button'
 import { useDeepSpaceRingtone } from '@/components/orbit/use-deep-space-ringtone'
 import { PlayerAvatar } from '@/components/player-avatar'
@@ -44,15 +45,26 @@ async function send(url: string, body: Record<string, unknown>) {
   return json
 }
 
-type Tab = 'chats' | 'friends'
+export type OrbitTab = 'chats' | 'friends' | 'calls'
+type Tab = OrbitTab
 
 const CALLS_KEY = '/api/orbit/calls'
 const THREADS_KEY = '/api/orbit'
 const FRIENDS_KEY = '/api/friends'
 
-export function OrbitHub({ viewerId, initialThreadId }: { viewerId: string; initialThreadId?: string }) {
+export function OrbitHub({
+  viewerId,
+  viewerTag,
+  initialThreadId,
+  initialTab,
+}: {
+  viewerId: string
+  viewerTag: string
+  initialThreadId?: string
+  initialTab?: OrbitTab
+}) {
   const router = useRouter()
-  const [tab, setTab] = useState<Tab>(initialThreadId ? 'chats' : 'friends')
+  const [tab, setTab] = useState<Tab>(initialTab ?? (initialThreadId ? 'chats' : 'friends'))
   const [activeId, setActiveId] = useState<string | null>(initialThreadId ?? null)
   const [error, setError] = useState('')
   const [dismissed, setDismissed] = useState<string[]>([])
@@ -174,34 +186,37 @@ export function OrbitHub({ viewerId, initialThreadId }: { viewerId: string; init
 
   return (
     <>
+      <div role="tablist" aria-label="Orbit sections" className="mb-4 grid max-w-md grid-cols-3 gap-1 rounded-xl bg-white/5 p-1">
+        {(['chats', 'friends', 'calls'] as const).map((t) => (
+          <button
+            key={t}
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => setTab(t)}
+            className={cn('rounded-lg px-3 py-2 text-sm font-medium capitalize focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none', tab === t ? 'bg-primary/25 text-foreground' : 'text-muted-foreground')}
+          >
+            {t}
+            {t === 'friends' && lists && lists.incoming.length > 0 ? (
+              <span className="ml-1.5 rounded-full bg-destructive px-1.5 text-[10px] text-white">{lists.incoming.length}</span>
+            ) : null}
+            {t === 'chats' && threads.some((th) => th.unread > 0) ? (
+              <span className="ml-1.5 inline-block size-1.5 rounded-full bg-primary align-middle" aria-label="Unread messages" />
+            ) : null}
+          </button>
+        ))}
+      </div>
+
+      {error ? (
+        <p role="alert" className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+
+      {tab === 'calls' ? (
+        <OrbitCalls viewer={{ userId: viewerId, tag: viewerTag }} />
+      ) : (
       <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
         <aside className="rounded-2xl border border-border bg-card p-4">
-          <div role="tablist" aria-label="Orbit sections" className="mb-4 grid grid-cols-2 gap-1 rounded-xl bg-white/5 p-1">
-            {(['chats', 'friends'] as const).map((t) => (
-              <button
-                key={t}
-                role="tab"
-                aria-selected={tab === t}
-                onClick={() => setTab(t)}
-                className={cn('rounded-lg px-3 py-2 text-sm font-medium capitalize', tab === t ? 'bg-primary/25 text-foreground' : 'text-muted-foreground')}
-              >
-                {t}
-                {t === 'friends' && lists && lists.incoming.length > 0 ? (
-                  <span className="ml-1.5 rounded-full bg-destructive px-1.5 text-[10px] text-white">{lists.incoming.length}</span>
-                ) : null}
-                {t === 'chats' && threads.some((th) => th.unread > 0) ? (
-                  <span className="ml-1.5 inline-block size-1.5 rounded-full bg-primary align-middle" aria-label="Unread messages" />
-                ) : null}
-              </button>
-            ))}
-          </div>
-
-          {error ? (
-            <p role="alert" className="mb-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
-
           {tab === 'friends' ? (
             <FriendsPanel lists={lists} online={onlineFriends} onChat={openChat} run={run} />
           ) : (
@@ -237,6 +252,7 @@ export function OrbitHub({ viewerId, initialThreadId }: { viewerId: string; init
           )}
         </section>
       </div>
+      )}
 
       {incoming ? <IncomingCallModal call={incoming} viewerId={viewerId} onAnswer={answerIncoming} /> : null}
     </>
