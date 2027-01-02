@@ -1,0 +1,44 @@
+name: Predictions sync
+
+# Zero-cost ESPN sync every 5 minutes, so games lock and settle without a visitor opening the site.
+# GitHub Actions cron is the cheapest option for a public repository. On a private repository each run
+# bills a whole minute (288 minutes a day), which passes the free monthly minutes quickly; in that case
+# use a longer interval, run it only on a schedule you can afford, or keep it on a public mirror.
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: predictions-sync
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Call /api/predictions/sync
+        env:
+          # Override in Settings -> Secrets and variables -> Actions -> Variables if the site URL changes.
+          SYNC_URL: ${{ vars.PREDICTIONS_SYNC_URL || 'https://dreamgalaxyest.com/api/predictions/sync' }}
+          # Must match CRON_SECRET in Vercel. Leave unset if the site does not set CRON_SECRET.
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          headers=()
+          if [ -n "${CRON_SECRET}" ]; then
+            headers+=(-H "Authorization: Bearer ${CRON_SECRET}")
+          fi
+          status=$(curl -sS --max-time 55 -o /tmp/predictions-sync.json -w '%{http_code}' \
+            ${headers[@]+"${headers[@]}"} "$SYNC_URL")
+          echo "HTTP $status"
+          cat /tmp/predictions-sync.json
+          echo
+          if [ "$status" -lt 200 ] || [ "$status" -ge 300 ]; then
+            echo "Predictions sync failed with HTTP $status" >&2
+            exit 1
+          fi
