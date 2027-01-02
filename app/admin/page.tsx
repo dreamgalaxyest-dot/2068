@@ -20,6 +20,7 @@ const SECTIONS: { href: string; title: string; description: string; role: StaffR
   { href: '/admin/results', title: 'Match results', description: 'Verify results submitted by players and award points.', role: 'moderation', icon: ShieldAlert },
   { href: '/admin/support', title: 'Support tickets', description: 'Reply to player support requests.', role: 'moderation', icon: ShieldAlert },
   { href: '/admin/tournaments', title: 'Platform tournaments', description: 'Create tournaments that nobody hosts. Players register and the bracket starts itself.', role: 'super', icon: Trophy },
+  { href: '/admin/trophies', title: 'Trophy holders', description: 'Set or clear the World Championship Cup, Ring, MVP and Rookie holders.', role: 'super', icon: Trophy },
   { href: '/admin/partners', title: 'Partner Review', description: 'Review partner applications, interviews, checkout unlocks and seats.', role: 'super', icon: Handshake },
   { href: '/admin/payouts', title: 'Payouts', description: 'Queue, approve and send weekly Stripe Connect payouts.', role: 'super', icon: Banknote },
   { href: '/admin/users', title: 'Users', description: 'Review accounts and delete test or abusive users.', role: 'super', icon: UsersRound },

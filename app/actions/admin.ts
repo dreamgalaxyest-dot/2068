@@ -6,6 +6,8 @@ import { clearFeatured, featureMatch } from '@/lib/broadcast'
 import { grantCloutbucks } from '@/lib/fintech/admin-grant'
 import { closeLounge } from '@/lib/lounges'
 import { createPayoutEntry, reviewPayout, runPayouts } from '@/lib/payouts'
+import { clearChampionshipHolder, setChampionshipHolder } from '@/lib/social/awards'
+import { AWARD_BY_KEY } from '@/lib/trophies'
 import { STAFF_ROLES, requireStaffRole, setStaffRoles } from '@/lib/roles'
 import { setMatchStatus } from '@/lib/scheduled-matches'
 import { HttpError, requireUser } from '@/lib/session'
@@ -98,6 +100,26 @@ export const runPayoutsAction = async () =>
     if (result.skipped) throw new HttpError(503, result.skipped)
     return `${result.submitted} sent through Stripe Connect, ${result.held} held (Stripe onboarding or payout setup incomplete).`
   }, ['/admin/payouts'])
+
+export async function setChampionshipHolderAction(_prev: AdminState, formData: FormData): Promise<AdminState> {
+  return run(async () => {
+    const user = await requireUser()
+    await requireStaffRole(user, 'super')
+    const awardKey = String(formData.get('awardKey') ?? '')
+    const holder = await setChampionshipHolder(awardKey, String(formData.get('gamertag') ?? ''))
+    await logAudit(user, 'trophy.holder.set', { awardKey, gamertag: holder })
+    return `${holder} is now the holder of ${AWARD_BY_KEY[awardKey as keyof typeof AWARD_BY_KEY]?.name ?? awardKey}.`
+  }, ['/admin/trophies', '/trophy-case', '/'])
+}
+
+export const clearChampionshipHolderAction = async (awardKey: string): Promise<AdminState> =>
+  run(async () => {
+    const user = await requireUser()
+    await requireStaffRole(user, 'super')
+    await clearChampionshipHolder(String(awardKey))
+    await logAudit(user, 'trophy.holder.clear', { awardKey })
+    return `${AWARD_BY_KEY[awardKey as keyof typeof AWARD_BY_KEY]?.name ?? awardKey} is now unclaimed.`
+  }, ['/admin/trophies', '/trophy-case', '/'])
 
 export async function updateAuditEntryAction(id: string, _prev: AdminState, formData: FormData): Promise<AdminState> {
   return run(async () => {
